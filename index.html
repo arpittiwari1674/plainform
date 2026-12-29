@@ -365,7 +365,10 @@ For any real line integral:
           </div>
 
           <div class="doc-title-wrap">
-            <input id="doc-name" type="text" maxlength="120" placeholder="Untitled document" aria-label="Document title" autocomplete="off">
+            <input id="doc-name" type="text" maxlength="120" readonly placeholder="Untitled document" aria-label="Document file name" title="Double-click or press F2 to rename" autocomplete="off">
+            <button class="btn btn-ghost btn-xs btn-icon" id="doc-rename-btn" type="button" title="Rename file (F2)" aria-label="Rename file">
+              <svg class="ico ico-sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 1 1 3 3L7 19l-4 1 1-4Z"/></svg>
+            </button>
           </div>
 
           <div class="textarea-wrap">

@@ -255,6 +255,7 @@ Online subscriptions now represent nearly half of total revenue and carry the hi
   const store = {
     editor: {
       title: '',
+      titleLocked: false,
       source: '',
       lastSavedSignature: '',
       undoSnapshot: null,
@@ -504,7 +505,10 @@ Online subscriptions now represent nearly half of total revenue and carry the hi
       } catch {}
 
       const notes = await idbOp('notes', 'readonly', os => os.getAll());
-      store.persistence.notes = Array.isArray(notes) ? notes : [];
+      // Existing notes without titleLocked keep their names forever
+      store.persistence.notes = Array.isArray(notes)
+        ? notes.map(n => ({ ...n, titleLocked: typeof n.titleLocked === 'boolean' ? n.titleLocked : true }))
+        : [];
       const trash = store.persistence.db.objectStoreNames.contains('trash')
         ? await idbOp('trash', 'readonly', os => os.getAll())
         : [];
@@ -515,6 +519,12 @@ Online subscriptions now represent nearly half of total revenue and carry the hi
       const draft = await idbOp('kv', 'readonly', os => os.get('draft'));
       if (draft && draft.value && (typeof draft.value.source === 'string' || Array.isArray(draft.value.assets))) {
         store.editor.title = draft.value.title || '';
+        const matchedNote = draft.value.currentNoteId
+          ? store.persistence.notes.find(n => n.id === draft.value.currentNoteId)
+          : null;
+        store.editor.titleLocked = typeof draft.value.titleLocked === 'boolean'
+          ? draft.value.titleLocked
+          : (matchedNote ? matchedNote.titleLocked : Boolean(store.editor.title.trim()));
         store.editor.source = draft.value.source || '';
         store.persistence.currentNoteId = draft.value.currentNoteId || null;
         dom.docName.value = store.editor.title;
@@ -579,6 +589,7 @@ Online subscriptions now represent nearly half of total revenue and carry the hi
         key: 'draft',
         value: {
           title: store.editor.title,
+          titleLocked: store.editor.titleLocked,
           source: store.editor.source,
           currentNoteId: store.persistence.currentNoteId,
           assets: serializeAssets(),
@@ -1423,18 +1434,7 @@ Online subscriptions now represent nearly half of total revenue and carry the hi
       }
     });
 
-    // 5. Render optional document banner title if entered and not already matching first H1
-    const title = store.editor.title.trim();
-    if (title) {
-      const firstH1 = container.firstElementChild?.tagName === 'H1' ? container.firstElementChild : null;
-      const sameTitle = firstH1 && firstH1.textContent.trim().toLowerCase() === title.toLowerCase();
-      if (!sameTitle) {
-        const banner = document.createElement('div');
-        banner.className = 'doc-banner-title';
-        banner.textContent = title;
-        container.prepend(banner);
-      }
-    }
+    // File name stays strictly on the file/PDF metadata — never overwrite/prepend inside document body
   }
 
   /* 10. PREVIEW PIPELINE (generation-guarded, instant CSS-only updates)
@@ -1573,12 +1573,6 @@ Online subscriptions now represent nearly half of total revenue and carry the hi
       badge.className = 'plain-badge';
       badge.textContent = 'Plain Text View';
       const nodes = [badge];
-      if (store.editor.title.trim()) {
-        const t = document.createElement('div');
-        t.className = 'doc-banner-title';
-        t.textContent = store.editor.title.trim();
-        nodes.push(t);
-      }
       const chunks = plainText.split(/(\n+)/);
       let prose = '';
       const flush = () => {
@@ -2401,11 +2395,91 @@ ${clone.outerHTML}
   }
 
   function deriveTitle(src) {
-    const first = (src || '').split('\n').find(l => /[A-Za-z0-9]/.test(l));
+    const lines = (src || '').split('\n');
+    // Prefer first Markdown heading (# .. ######)
+    const heading = lines.find(l => /^#{1,6}\s+\S/.test(l.trim()));
+    if (heading) {
+      return heading.replace(/^\s*#{1,6}\s+/, '').replace(/\*\*/g, '').replace(/[\\$]/g, '').trim().slice(0, 64) || 'Untitled document';
+    }
+    const first = lines.find(l => /[A-Za-z0-9]/.test(l));
     if (!first) {
       return store.assets.map.size > 0 ? 'Untitled note (images)' : 'Untitled document';
     }
     return first.replace(/^[#>*\s-]+|\*\*/g, '').replace(/[\\$]/g, '').trim().slice(0, 64) || 'Untitled document';
+  }
+
+  function syncAutoTitle() {
+    if (store.editor.titleLocked) return;
+    const next = hasNoteContent() ? deriveTitle(store.editor.source) : '';
+    if (next !== store.editor.title) {
+      store.editor.title = next;
+      dom.docName.value = next;
+    }
+  }
+
+  async function renameNoteById(id, rawName) {
+    const trimmed = String(rawName || '').trim().slice(0, 120);
+    if (!trimmed) return false; // empty keeps old name
+    const note = store.persistence.notes.find(n => n.id === id);
+    if (!note) return false;
+    if (trimmed === note.title && note.titleLocked) return true;
+    const updated = { ...note, title: trimmed, titleLocked: true, updatedAt: Date.now() };
+    if (store.persistence.storageMode === 'indexeddb') {
+      try {
+        await idbOp('notes', 'readwrite', os => os.put(updated));
+      } catch {
+        setSaveStatus('error', 'Failed');
+        notify('Could not rename note — storage error.', { variant: 'error' });
+        return false;
+      }
+    }
+    store.persistence.notes = store.persistence.notes.map(n => n.id === id ? updated : n);
+    if (store.persistence.currentNoteId === id) {
+      store.editor.title = trimmed;
+      store.editor.titleLocked = true;
+      dom.docName.value = trimmed;
+      store.editor.lastSavedSignature = currentSignature();
+      store.persistence.dirty = false;
+      setSaveStatus('saved', 'Saved');
+    }
+    renderNoteList();
+    notify(`Renamed to “${trimmed}”.`);
+    return true;
+  }
+
+  function beginInlineRename(targetEl, currentName, onCommit) {
+    if (!targetEl || targetEl.dataset.renaming === '1') return;
+    targetEl.dataset.renaming = '1';
+    const input = document.createElement('input');
+    input.type = 'text';
+    input.className = 'inline-rename-input';
+    input.maxLength = 120;
+    input.value = currentName;
+    input.setAttribute('aria-label', 'Rename');
+    const prevDisplay = targetEl.style.display;
+    targetEl.style.display = 'none';
+    targetEl.parentNode.insertBefore(input, targetEl);
+    input.focus();
+    input.select();
+
+    let finished = false;
+    const finish = save => {
+      if (finished) return;
+      finished = true;
+      const val = input.value.trim();
+      input.remove();
+      targetEl.style.display = prevDisplay;
+      delete targetEl.dataset.renaming;
+      if (save && val && val !== currentName) onCommit(val);
+    };
+    input.addEventListener('keydown', e => {
+      e.stopPropagation();
+      if (e.key === 'Enter') { e.preventDefault(); finish(true); }
+      else if (e.key === 'Escape') { e.preventDefault(); finish(false); }
+    });
+    input.addEventListener('blur', () => finish(true));
+    input.addEventListener('click', e => e.stopPropagation());
+    input.addEventListener('dblclick', e => e.stopPropagation());
   }
 
   function renderNoteList() {
@@ -2434,12 +2508,33 @@ ${clone.outerHTML}
       const title = document.createElement('span');
       title.className = 'note-title';
       title.textContent = note.title || 'Untitled document';
+      title.title = 'Double-click or press F2 to rename';
+      title.addEventListener('dblclick', e => {
+        e.stopPropagation();
+        beginInlineRename(title, note.title || 'Untitled document', next => renameNoteById(note.id, next));
+      });
       const meta = document.createElement('span');
       meta.className = 'note-meta';
       const d = new Date(note.updatedAt || Date.now());
       meta.textContent = `${d.toLocaleDateString(undefined, { month: 'short', day: 'numeric' })} · ${CONFIG.themeLabels[note.documentTheme] || 'Classic'}`;
       openBtn.append(title, meta);
       openBtn.addEventListener('click', () => openSavedNote(note.id));
+      openBtn.addEventListener('keydown', e => {
+        if (e.key === 'F2') {
+          e.preventDefault();
+          beginInlineRename(title, note.title || 'Untitled document', next => renameNoteById(note.id, next));
+        }
+      });
+
+      const renBtn = document.createElement('button');
+      renBtn.type = 'button';
+      renBtn.className = 'note-del';
+      renBtn.textContent = 'Rename';
+      renBtn.setAttribute('aria-label', `Rename ${title.textContent}`);
+      renBtn.addEventListener('click', e => {
+        e.stopPropagation();
+        beginInlineRename(title, note.title || 'Untitled document', next => renameNoteById(note.id, next));
+      });
 
       const delBtn = document.createElement('button');
       delBtn.type = 'button';
@@ -2450,7 +2545,7 @@ ${clone.outerHTML}
         e.stopPropagation();
         await deleteSavedNote(note.id);
       });
-      li.append(openBtn, delBtn);
+      li.append(openBtn, renBtn, delBtn);
       dom.noteList.append(li);
     });
   }
@@ -2468,6 +2563,7 @@ ${clone.outerHTML}
     const note = {
       id,
       title,
+      titleLocked: store.editor.titleLocked,
       source: src,
       createdAt: existing?.createdAt || now,
       updatedAt: now,
@@ -2537,6 +2633,7 @@ ${clone.outerHTML}
       ...base,
       id: `n_${now}_${Math.random().toString(36).slice(2, 6)}`,
       title: copyTitle,
+      titleLocked: true,
       createdAt: now,
       updatedAt: now,
       assets: Array.isArray(base.assets) ? base.assets.map(a => ({ ...a })) : [],
@@ -2578,6 +2675,7 @@ ${clone.outerHTML}
 
     store.persistence.currentNoteId = note.id;
     store.editor.title = note.title || '';
+    store.editor.titleLocked = typeof note.titleLocked === 'boolean' ? note.titleLocked : true;
     store.editor.source = note.source || '';
     dom.docName.value = store.editor.title;
     dom.ta.value = store.editor.source;
@@ -2820,6 +2918,7 @@ ${clone.outerHTML}
     clearTimeout(draftTimer);
     store.persistence.currentNoteId = null;
     store.editor.title = '';
+    store.editor.titleLocked = false;
     store.editor.source = '';
     store.editor.resetPoint = null;
     store.persistence.dirty = false;
@@ -2986,6 +3085,7 @@ ${clone.outerHTML}
     clearTimeout(draftTimer);
     store.persistence.currentNoteId = null;
     store.editor.title = '';
+    store.editor.titleLocked = false;
     store.editor.source = '';
     store.persistence.dirty = false;
     dom.docName.value = '';
@@ -3024,6 +3124,7 @@ ${clone.outerHTML}
     clearTimeout(draftTimer);
     store.persistence.currentNoteId = null;
     store.editor.title = SAMPLE_TITLE;
+    store.editor.titleLocked = true;
     store.editor.source = SAMPLE_SOURCE;
     dom.docName.value = SAMPLE_TITLE;
     dom.ta.value = SAMPLE_SOURCE;
@@ -3390,18 +3491,65 @@ ${clone.outerHTML}
       notify('Downloaded JSON backup of saved notes.');
     });
 
-    // Editor inputs
-    dom.docName.addEventListener('input', e => {
-      store.editor.title = e.target.value;
+    // Top file-name inline rename (double-click, F2, or Rename button; Enter/blur saves, Esc cancels, empty keeps old)
+    let docTitleBeforeEdit = '';
+    let docTitleEditing = false;
+    const startDocTitleEdit = () => {
+      if (docTitleEditing) return;
+      docTitleEditing = true;
+      docTitleBeforeEdit = store.editor.title;
+      dom.docName.readOnly = false;
+      dom.docName.focus();
+      dom.docName.select();
+    };
+    const finishDocTitleEdit = save => {
+      if (!docTitleEditing) return;
+      docTitleEditing = false;
+      const trimmed = dom.docName.value.trim().slice(0, 120);
+      dom.docName.readOnly = true;
+      if (!save || !trimmed) {
+        // Esc or empty keeps old name
+        dom.docName.value = docTitleBeforeEdit;
+        store.editor.title = docTitleBeforeEdit;
+        return;
+      }
+      store.editor.title = trimmed;
+      dom.docName.value = trimmed;
+      store.editor.titleLocked = true;
       store.persistence.dirty = true;
       updateHeaderNoteButtons();
-      scheduleRender();
+      renderNoteList();
+      scheduleDraftSave();
+      if (trimmed !== docTitleBeforeEdit) notify(`Renamed to “${trimmed}”.`);
+    };
+    dom.docName.addEventListener('dblclick', startDocTitleEdit);
+    $('doc-rename-btn')?.addEventListener('click', startDocTitleEdit);
+    dom.docName.addEventListener('keydown', e => {
+      if (dom.docName.readOnly) {
+        if (e.key === 'F2') { e.preventDefault(); startDocTitleEdit(); }
+        return;
+      }
+      if (e.key === 'Enter') { e.preventDefault(); finishDocTitleEdit(true); dom.docName.blur(); }
+      else if (e.key === 'Escape') { e.preventDefault(); finishDocTitleEdit(false); dom.docName.blur(); }
+    });
+    dom.docName.addEventListener('blur', () => {
+      if (docTitleEditing) finishDocTitleEdit(true);
+    });
+    dom.docName.addEventListener('input', e => {
+      // Also support programmatic input events cleanly
+      if (docTitleEditing) return;
+      store.editor.title = e.target.value;
+      if (e.target.value.trim()) store.editor.titleLocked = true;
+      store.persistence.dirty = true;
+      updateHeaderNoteButtons();
+      renderNoteList();
       scheduleDraftSave();
     });
     let histTimer;
     dom.ta.addEventListener('input', () => {
       store.editor.source = dom.ta.value;
       store.persistence.dirty = true;
+      syncAutoTitle();
       clearTimeout(histTimer);
       histTimer = setTimeout(() => pushHistory(store.editor.source), 250);
       updateHeaderNoteButtons();
