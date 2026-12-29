@@ -1,0 +1,511 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Plainform. — The art of preserving intelligence</title>
+  <meta name="description" content="A document refinement and publishing workspace for AI-generated notes. Paste Markdown, LaTeX equations, tables, and figures—edit freely and export faithful PDFs.">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Inter:wght@300;400;450;500;600;700&family=JetBrains+Mono:wght@400;500&family=Literata:ital,opsz,wght@0,7..72,400;0,7..72,600;0,7..72,700;1,7..72,400&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+
+  <!-- =====================================================================
+       LANDING PAGE — Editorial Showcase & Transformation Instrument
+       ===================================================================== -->
+  <div id="cover" aria-label="Plainform overview">
+    <nav class="cover-nav" id="cover-nav" aria-label="Primary navigation">
+      <a class="wordmark" href="#cover" aria-label="Plainform home">Plainform<span class="dot">.</span></a>
+      <div class="cover-nav-right">
+        <a class="cover-nav-link" href="#story-section">How it works</a>
+        <a class="cover-nav-link" href="#themes-step">Paper themes</a>
+        <button class="cover-nav-cta" id="enter-top" type="button">
+          <span>Open workspace</span>
+          <span class="arrow" aria-hidden="true">↗</span>
+        </button>
+      </div>
+    </nav>
+
+    <main>
+      <section class="hero" aria-labelledby="hero-heading">
+        <div class="hero-ambient" aria-hidden="true"></div>
+
+        <div class="hero-copy">
+          <div class="hero-eyebrow mono-label">The publishing instrument</div>
+          <h1 class="hero-title" id="hero-heading">
+            <span class="mask"><span>Nothing lost.</span></span>
+            <span class="mask"><span>Everything <em>refined.</em></span></span>
+          </h1>
+          <p class="hero-lead">Transform AI conversations into beautifully preserved, perfectly readable documents—equations, fractions, matrices, tables and figures kept intact.</p>
+          <div class="hero-actions">
+            <button class="cta-primary" data-enter type="button">
+              <span>Experience Plainform</span>
+              <svg class="ico ico-sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
+            </button>
+            <button class="btn cta-secondary" data-enter="sample" type="button">Open with sample</button>
+          </div>
+          <p class="hero-note">Editable before export. No account required. Stored locally in your browser.</p>
+        </div>
+
+        <div class="hero-visual" aria-label="Live transformation demonstration">
+          <div class="transform-shell">
+            <div class="transform-frame" id="transform-frame">
+              <!-- Layer 1: Raw pasted AI content -->
+              <div class="t-layer t-raw">
+                <div class="t-head">
+                  <span>Raw input</span>
+                  <span>Markdown + LaTeX</span>
+                </div>
+                <pre><span class="tok-dim">## **</span>The Gaussian integral<span class="tok-dim">**</span>
+
+For any real line integral:
+
+<span class="tok-tex">\[
+\boxed{\int_{-\infty}^{\infty} e^{-x^2}\,dx = \sqrt{\pi}}
+\]</span>
+
+<span class="tok-tbl">| Property  | Result          |
+|-----------|-----------------|
+| Integrand | even function   |
+| Value     | about 1.772     |</span></pre>
+              </div>
+
+              <!-- Layer 2: Refined document -->
+              <div class="t-layer t-doc" aria-hidden="true">
+                <div class="t-head">
+                  <span>Refined document</span>
+                  <span>Classic · A4</span>
+                </div>
+                <div class="t-doc-body">
+                  <div class="t-doc-kicker">Analysis · Section I</div>
+                  <h3>The Gaussian integral</h3>
+                  <p>For any real line integral, the area beneath the normal curve resolves exactly:</p>
+                  <div class="t-eq-box" id="hero-eq">
+                    <span class="t-doc-eq-fallback">∫<sub>−∞</sub><sup>∞</sup> e<sup>−x²</sup> dx = √π</span>
+                  </div>
+                  <table>
+                    <thead>
+                      <tr><th>Property</th><th>Result</th></tr>
+                    </thead>
+                    <tbody>
+                      <tr><td>Integrand</td><td>even function</td></tr>
+                      <tr><td>Value</td><td>about 1.772</td></tr>
+                    </tbody>
+                  </table>
+                  <div class="t-doc-foot">
+                    <span>Structure &amp; math preserved</span>
+                    <span>Ready for PDF</span>
+                  </div>
+                </div>
+              </div>
+
+              <div class="t-scan" aria-hidden="true"></div>
+            </div>
+
+            <div class="transform-bar">
+              <div class="transform-meta" id="t-phases">
+                <span data-p="0" class="on">Raw</span>
+                <span data-p="1">Interpret</span>
+                <span data-p="2">Refine</span>
+                <span data-p="3">Composed</span>
+              </div>
+              <button class="btn btn-sm btn-ghost" id="replay" type="button" aria-label="Replay transformation demonstration">
+                <svg class="ico ico-sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg>
+                <span>Replay</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section class="story-wrap" id="story-section" aria-label="Capabilities">
+        <div class="story-intro">
+          <div>
+            <span class="mono-label">Workflow</span>
+            <h2>Built for the way<br>you actually study.</h2>
+          </div>
+          <p>Paste directly from ChatGPT or other AI assistants. Edit your notes in a calm source panel, customize paper and typography, and export faithful PDFs with zero duplicated equations.</p>
+        </div>
+
+        <div class="story-grid">
+          <div class="story-steps">
+            <article class="story-step on" data-s="0">
+              <span class="mono-label">01 · Mathematics</span>
+              <h3>Mathematics, set properly.</h3>
+              <p>Inline equations, display derivations, fractions, matrices, cases, conditional probability and boxed answers are interpreted cleanly—and never duplicated on export.</p>
+              <div class="story-mobile-visual" data-mobile-stage="0"></div>
+            </article>
+
+            <article class="story-step" data-s="1">
+              <span class="mono-label">02 · Tables</span>
+              <h3>Tables find their shape.</h3>
+              <p>Markdown and rich-copied HTML tables become properly ruled rows and columns with embedded equations intact and automatic header repetition across pages.</p>
+              <div class="story-mobile-visual" data-mobile-stage="1"></div>
+            </article>
+
+            <article class="story-step" data-s="2">
+              <span class="mono-label">03 · Figures</span>
+              <h3>Figures stay with you.</h3>
+              <p>Drop, select or paste screenshots, graphs and diagrams right into your notes. Aspect ratios are preserved and images stay attached to your saved documents.</p>
+              <div class="story-mobile-visual" data-mobile-stage="2"></div>
+            </article>
+
+            <article class="story-step" data-s="3" id="themes-step">
+              <span class="mono-label">04 · Publishing</span>
+              <h3>Three papers. True PDFs.</h3>
+              <p>Choose Classic warm paper, pure black Dark Classic, or printer-ready Essential—while keeping the workspace dark. Export directly in A3, A4, A5, Letter or Legal.</p>
+              <div class="story-mobile-visual" data-mobile-stage="3"></div>
+            </article>
+          </div>
+
+          <div class="story-stage-col" aria-live="polite">
+            <div id="stage">
+              <div class="stage-bar">
+                <span class="mono-label" id="stage-label">01 · Mathematics</span>
+                <span class="mono-label" id="stage-meta">MathJax SVG</span>
+              </div>
+              <div class="stage-body" id="stage-body">
+                <div class="stage-content" id="stage-content"></div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section class="cover-end">
+        <span class="mono-label">Plainform.</span>
+        <h2>The art of preserving intelligence<span class="dot">.</span></h2>
+        <p>Your thoughts deserve better paper.</p>
+        <button class="cta-primary" data-enter type="button">
+          <span>Open workspace</span>
+          <span aria-hidden="true">↗</span>
+        </button>
+      </section>
+    </main>
+
+    <footer class="cover-footer">
+      <span>Plainform<span style="color:var(--accent)">.</span> — Built for the way you think.</span>
+      <div class="cover-footer-links">
+        <button type="button" id="footer-open-btn">Workspace</button>
+        <button type="button" id="footer-shortcuts-btn">Shortcuts</button>
+        <button type="button" id="footer-privacy-btn">Local privacy</button>
+      </div>
+    </footer>
+  </div>
+
+  <!-- =====================================================================
+       WORKSPACE — Core Publishing Instrument
+       ===================================================================== -->
+  <div id="app" aria-label="Plainform workspace" hidden>
+    <header id="ws-header">
+      <div class="ws-head-left">
+        <button class="btn btn-ghost btn-icon btn-sm" id="rail-toggle-btn" type="button" aria-label="Toggle saved notes" aria-expanded="false" aria-controls="notes-rail" title="Saved notes (Ctrl+B)">
+          <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16"/></svg>
+        </button>
+        <button class="wordmark" id="back-cover" type="button" title="Return to overview">Plainform<span class="dot">.</span></button>
+        <span class="head-divider hide-sm" aria-hidden="true"></span>
+        <span class="save-status hide-sm" id="save-status" data-state="saved" role="status" aria-live="polite">
+          <span class="save-dot" aria-hidden="true"></span>
+          <span id="save-status-text">Draft ready</span>
+        </span>
+      </div>
+
+      <div class="ws-head-right">
+        <span class="engine-pill hide-md" id="pdf-engine-pill" title="Active PDF export engine">Client PDF</span>
+        <button class="btn btn-ghost btn-sm hide-sm" id="shortcuts-btn" type="button" title="Keyboard shortcuts (?)">
+          <svg class="ico ico-sm" viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="5" width="20" height="14" rx="2"/><path d="M6 9h.01M10 9h.01M14 9h.01M18 9h.01M8 13h8M6 13h.01M18 13h.01"/></svg>
+          <span>Shortcuts</span>
+        </button>
+        <button class="btn btn-ghost btn-sm" id="overview-btn" type="button">Overview</button>
+      </div>
+    </header>
+
+    <!-- Mobile View Switcher -->
+    <div id="mobile-tabs">
+      <div class="seg" role="tablist" aria-label="Workspace view">
+        <button type="button" role="tab" data-mobile-tab="edit" aria-selected="false" aria-pressed="false">Edit</button>
+        <button type="button" role="tab" data-mobile-tab="preview" aria-selected="false" aria-pressed="false">Preview</button>
+        <button type="button" role="tab" data-mobile-tab="both" aria-selected="true" aria-pressed="true">Both</button>
+      </div>
+    </div>
+
+    <div id="ws-body" data-mobile-view="both">
+      <!-- Collapsible Saved Notes Rail -->
+      <aside id="notes-rail" aria-label="Saved notes" aria-hidden="true">
+        <div class="rail-inner">
+          <div class="rail-head">
+            <span class="mono-label">Saved notes (<span id="note-count">0</span>)</span>
+            <button class="btn btn-ghost btn-icon btn-xs" id="rail-close-btn" type="button" aria-label="Close saved notes">
+              <svg class="ico ico-sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg>
+            </button>
+          </div>
+
+          <div class="rail-actions">
+            <button class="btn btn-accent btn-sm" id="save-btn" type="button" title="Save current note (Ctrl+S)">
+              <svg class="ico ico-sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><path d="M17 21v-8H7v8M7 3v5h8"/></svg>
+              <span>Save note</span>
+            </button>
+            <button class="btn btn-sm btn-icon" id="new-btn" type="button" title="New note (Ctrl+N)" aria-label="New note">
+              <svg class="ico ico-sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+            </button>
+          </div>
+
+          <div class="rail-search" id="rail-search-wrap" hidden>
+            <input type="search" id="note-search" placeholder="Search saved notes…" aria-label="Search saved notes">
+          </div>
+
+          <ul id="note-list" aria-label="Saved notes list"></ul>
+
+          <div class="rail-foot">
+            <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px">
+              <button class="btn btn-xs" id="export-all-btn" type="button" title="Download all saved notes as plain text">Export .txt</button>
+              <button class="btn btn-xs" id="backup-json-btn" type="button" title="Download JSON backup with images">Backup</button>
+            </div>
+            <p class="rail-storage" id="storage-info">Stored locally in IndexedDB.</p>
+          </div>
+        </div>
+      </aside>
+      <div id="rail-backdrop" aria-hidden="true"></div>
+
+      <!-- Main Split Workspace (40% Editor / 60% Document) -->
+      <div id="split-container">
+        <section id="editor-pane" aria-label="Source editor">
+          <div class="pane-header">
+            <span class="mono-label">01 / Source</span>
+            <div class="pane-header-actions">
+              <button class="btn btn-xs btn-icon" id="undo-btn" type="button" title="Undo (Ctrl+Z)" aria-label="Undo" disabled>
+                <svg class="ico ico-sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 14 4 9l5-5"/><path d="M4 9h10a6 6 0 0 1 0 12h-3"/></svg>
+              </button>
+              <button class="btn btn-xs btn-icon" id="redo-btn" type="button" title="Redo (Ctrl+Y / Ctrl+Shift+Z)" aria-label="Redo" disabled>
+                <svg class="ico ico-sm" viewBox="0 0 24 24" aria-hidden="true"><path d="m15 14 5-5-5-5"/><path d="M20 9H10a6 6 0 0 0 0 12h3"/></svg>
+              </button>
+              <button class="btn btn-xs" id="select-all-btn" type="button" title="Select all text in editor (Ctrl+A)">All</button>
+              <span class="tb-sep" aria-hidden="true"></span>
+              <label class="btn btn-xs" style="cursor:pointer" title="Insert image or graph at cursor">
+                <svg class="ico ico-sm" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-5-5L5 21"/></svg>
+                <span class="hide-sm">Image</span>
+                <input id="file-input" type="file" accept="image/png,image/jpeg,image/webp,image/gif,image/svg+xml" multiple hidden>
+              </label>
+              <button class="btn btn-xs" id="clean-btn" type="button" title="Clean ChatGPT escapes, entities and citation markers (undoable)">Clean</button>
+              <button class="btn btn-xs btn-ghost" id="sample-btn" type="button" title="Load sample document">Sample</button>
+              <button class="btn btn-xs btn-ghost btn-danger" id="clear-btn" type="button" title="Clear editor (undoable)">Clear</button>
+              <button class="btn btn-xs btn-ghost" id="reset-btn" type="button" title="Reset editor back to last saved note or original state">Reset</button>
+            </div>
+          </div>
+
+          <div class="doc-title-wrap">
+            <input id="doc-name" type="text" maxlength="120" placeholder="Untitled document" aria-label="Document title" autocomplete="off">
+          </div>
+
+          <div class="textarea-wrap">
+            <textarea id="in" spellcheck="false" aria-label="Document source" placeholder="Paste your ChatGPT answer here.&#10;&#10;Markdown, equations, tables and text&#10;are recognized automatically."></textarea>
+            <div class="drop-overlay" id="drop-overlay" hidden>
+              <div>
+                <div class="mono-label" style="color:var(--accent);margin-bottom:6px">Drop to insert</div>
+                <div>Add image or graph at cursor</div>
+              </div>
+            </div>
+          </div>
+
+          <div id="asset-strip" hidden>
+            <div class="mono-label" style="display:flex;justify-content:space-between">
+              <span>Document images</span>
+              <span id="asset-count">0 attached</span>
+            </div>
+            <div class="asset-list" id="asset-list"></div>
+          </div>
+
+          <div class="pane-footer">
+            <span id="stat-line"><strong>0</strong> words · <strong>0</strong> chars · <strong>0</strong> eq</span>
+            <button class="math-status-btn" id="math-status-btn" type="button" title="Math renderer status">Loading math…</button>
+          </div>
+        </section>
+
+        <div id="splitter" role="separator" aria-orientation="vertical" aria-label="Resize source and document panes" aria-valuemin="24" aria-valuemax="64" aria-valuenow="40" tabindex="0" title="Drag to resize · Double-click to reset (40:60)"></div>
+
+        <section id="preview-pane" aria-label="Document preview">
+          <div class="doc-toolbar" role="toolbar" aria-label="Document appearance and export">
+            <div class="tb-group">
+              <span class="mono-label hide-lg" style="margin-right:2px">02 / Document</span>
+              <select class="select" id="theme-select" aria-label="Document theme" title="Paper theme (workspace remains dark)">
+                <option value="classic">Classic</option>
+                <option value="dark-classic">Dark Classic</option>
+                <option value="essential">Essential</option>
+              </select>
+
+              <div class="font-stepper" role="group" aria-label="Document font size">
+                <button type="button" id="fs-dec" aria-label="Decrease font size" title="Decrease font size">A−</button>
+                <div class="menu-wrap">
+                  <button type="button" class="fs-val" id="fs-menu-btn" aria-expanded="false" aria-controls="fs-popover" title="Adjust font size slider">15</button>
+                  <div class="popover" id="fs-popover" hidden>
+                    <div class="popover-slider">
+                      <div class="popover-slider-row">
+                        <span>Font size</span>
+                        <span id="fs-popover-val" style="font-family:var(--font-mono)">15 px</span>
+                      </div>
+                      <input type="range" id="fs-slider" min="11" max="26" step="0.5" value="15" aria-label="Font size slider">
+                    </div>
+                  </div>
+                </div>
+                <button type="button" id="fs-inc" aria-label="Increase font size" title="Increase font size">A+</button>
+              </div>
+            </div>
+
+            <div class="tb-group">
+              <select class="select" id="page-size" aria-label="Page size" title="Paper dimensions">
+                <option value="A3">A3</option>
+                <option value="A4" selected>A4</option>
+                <option value="A5">A5</option>
+                <option value="Letter">Letter</option>
+                <option value="Legal">Legal</option>
+              </select>
+
+              <div class="seg" role="group" aria-label="Page orientation">
+                <button type="button" data-orient="portrait" aria-pressed="true" title="Portrait">Port</button>
+                <button type="button" data-orient="landscape" aria-pressed="false" title="Landscape">Land</button>
+              </div>
+
+              <span class="tb-sep" aria-hidden="true"></span>
+
+              <div class="seg hide-md" role="group" aria-label="View mode">
+                <button type="button" data-view-mode="typeset" aria-pressed="true" title="Rendered textbook view">Typeset</button>
+                <button type="button" data-view-mode="plain" aria-pressed="false" title="Readable Unicode plain text">Plain</button>
+              </div>
+            </div>
+
+            <div class="tb-group">
+              <button class="btn btn-primary btn-sm" id="pdf-btn" type="button" title="Download PDF directly (Ctrl+E)">
+                <svg class="ico ico-sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 10 5 5 5-5M12 15V3"/></svg>
+                <span>PDF</span>
+              </button>
+
+              <div class="menu-wrap">
+                <button class="btn btn-sm" id="img-menu-btn" type="button" aria-expanded="false" aria-controls="img-popover" title="Export rendered pages as PNG or JPEG">
+                  <span>Image</span>
+                  <svg class="ico ico-sm" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+                </button>
+                <div class="popover" id="img-popover" hidden>
+                  <button class="popover-item" type="button" id="export-png-btn">
+                    <span>Export PNG pages</span><small>Crisp math</small>
+                  </button>
+                  <button class="popover-item" type="button" id="export-jpg-btn">
+                    <span>Export JPEG pages</span><small>Compact</small>
+                  </button>
+                </div>
+              </div>
+
+              <button class="btn btn-sm btn-ghost" id="print-btn" type="button" title="Open browser print dialog">
+                <svg class="ico ico-sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9V2h12v7"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8"/></svg>
+                <span class="hide-sm">Print</span>
+              </button>
+
+              <div class="menu-wrap">
+                <button class="btn btn-sm btn-ghost" id="copy-btn" type="button" title="Copy clean readable text">
+                  <svg class="ico ico-sm" viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
+                  <span class="hide-sm">Copy</span>
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <div id="paper-scroll">
+            <div class="paper-meta-strip">
+              <span id="paper-spec-label">Classic · A4 Portrait · 15 px</span>
+              <span id="paper-pages-label">1 page</span>
+            </div>
+            <article class="paper classic" id="out" aria-live="polite"></article>
+          </div>
+        </section>
+      </div>
+    </div>
+  </div>
+
+  <!-- Keyboard Shortcuts Dialog -->
+  <div class="dialog-backdrop" id="shortcuts-dialog" hidden role="dialog" aria-modal="true" aria-labelledby="shortcuts-title">
+    <div class="dialog">
+      <div class="dialog-head">
+        <h2 id="shortcuts-title">Keyboard shortcuts</h2>
+        <button class="btn btn-ghost btn-icon btn-xs" type="button" data-close-dialog="shortcuts-dialog" aria-label="Close">
+          <svg class="ico ico-sm" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg>
+        </button>
+      </div>
+      <div class="dialog-body">
+        <div class="shortcut-grid">
+          <kbd>Ctrl / ⌘ + S</kbd><span>Save current note</span>
+          <kbd>Ctrl / ⌘ + E</kbd><span>Export PDF directly</span>
+          <kbd>Ctrl / ⌘ + N</kbd><span>Start a new note (safely)</span>
+          <kbd>Ctrl / ⌘ + B</kbd><span>Toggle saved notes rail</span>
+          <kbd>Esc</kbd><span>Close menus, dialogs or rail</span>
+          <kbd>?</kbd><span>Open this shortcut guide</span>
+        </div>
+      </div>
+      <div class="dialog-foot">
+        <button class="btn btn-sm" type="button" data-close-dialog="shortcuts-dialog">Close</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Local Privacy Dialog -->
+  <div class="dialog-backdrop" id="privacy-dialog" hidden role="dialog" aria-modal="true" aria-labelledby="privacy-title">
+    <div class="dialog">
+      <div class="dialog-head">
+        <h2 id="privacy-title">Local privacy</h2>
+        <button class="btn btn-ghost btn-icon btn-xs" type="button" data-close-dialog="privacy-dialog" aria-label="Close">
+          <svg class="ico ico-sm" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg>
+        </button>
+      </div>
+      <div class="dialog-body">
+        <p style="margin-top:0">Plainform processes your notes, equations, tables and images locally in your browser. Nothing is sent to external AI services or analytics servers.</p>
+        <p style="margin-bottom:0">Saved notes and drafts are stored on this device via IndexedDB. When running with the optional local server (<code>node server.mjs</code>), PDF rendering also runs locally using your installed Chrome or Edge browser.</p>
+      </div>
+      <div class="dialog-foot">
+        <button class="btn btn-sm" type="button" data-close-dialog="privacy-dialog">Understood</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Confirm Action Dialog -->
+  <div class="dialog-backdrop" id="confirm-dialog" hidden role="dialog" aria-modal="true" aria-labelledby="confirm-title">
+    <div class="dialog">
+      <div class="dialog-head">
+        <h2 id="confirm-title">Confirm</h2>
+        <button class="btn btn-ghost btn-icon btn-xs" type="button" data-close-dialog="confirm-dialog" aria-label="Close">
+          <svg class="ico ico-sm" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg>
+        </button>
+      </div>
+      <div class="dialog-body" id="confirm-message"></div>
+      <div class="dialog-foot" id="confirm-actions"></div>
+    </div>
+  </div>
+
+  <div id="toast-region" aria-live="polite" aria-atomic="false"></div>
+
+  <!-- MathJax Configuration (single self-contained SVG output, no font cache collisions, no visual duplication) -->
+  <script>
+    window.MathJax = {
+      svg: { fontCache: 'none' },
+      options: {
+        enableMenu: false,
+        menuOptions: { settings: { assistiveMml: false } },
+        skipHtmlTags: ['script', 'noscript', 'style', 'textarea', 'pre', 'code']
+      },
+      startup: { typeset: false },
+      tex: {
+        packages: { '[+]': ['base', 'ams', 'noerrors', 'noundefined'] },
+        inlineMath: [['\\(', '\\)']],
+        displayMath: [['\\[', '\\]']]
+      }
+    };
+  </script>
+
+  <!-- Pinned Local Offline Vendor Libraries -->
+  <script defer src="vendor/tex-svg.js"></script>
+  <script defer src="vendor/marked.min.js"></script>
+  <script defer src="vendor/purify.min.js"></script>
+  <script defer src="vendor/html2canvas.min.js"></script>
+  <script defer src="vendor/jspdf.umd.min.js"></script>
+  <script defer src="app.js"></script>
+</body>
+</html>

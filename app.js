@@ -1,0 +1,3042 @@
+/* ============================================================================
+   PLAINFORM. — Application Engine
+   "The art of preserving intelligence."
+   Modules:
+     1. Configuration & Constants
+     2. State Store (separated domains)
+     3. Storage Layer (IndexedDB v1 + legacy migration + localStorage prefs)
+     4. Notifications & Dialogs
+     5. Clipboard Extraction (rich ChatGPT/KaTeX/MathJax/HTML -> Markdown)
+     6. Source Normalizer & Parser (currency-safe, table-pipe-safe)
+     7. Recursive LaTeX -> Unicode Plain Text Converter
+     8. Math Renderer (LRU-cached MathJax SVG, single representation)
+     9. Document Composer (textbook boxes, tables, figures, empty state)
+    10. Preview Pipeline (generation-guarded, rAF commits, instant CSS updates)
+    11. Export Engine (Vector CDP PDF + Paginated Client PDF + PNG/JPEG + Print)
+    12. Notes Manager, Image Assets & Editor Actions
+    13. UI Wiring, Resizable Splitter, Keyboard Shortcuts & Landing Motion
+    14. Boot Sequence
+   ============================================================================ */
+
+(() => {
+  'use strict';
+
+  /* 1. CONFIGURATION & CONSTANTS
+     ------------------------------------------------------------------------ */
+  const CONFIG = {
+    dbName: 'plainform_db',
+    dbVersion: 1,
+    prefKey: 'plainform.prefs.v2',
+    legacyNotesKey: 'plainform.notes.v1',
+    legacyPrefsKey: 'plainform.prefs.v1',
+    mathCacheLimit: 600,
+    maxImageBytes: 10 * 1024 * 1024,
+    renderDebounceMs: 140,
+    draftDebounceMs: 450,
+    fontMin: 11,
+    fontMax: 26,
+    fontStep: 0.5,
+    defaultSplitPct: 40,
+    themes: ['classic', 'dark-classic', 'essential'],
+    themeLabels: {
+      'classic': 'Classic',
+      'dark-classic': 'Dark Classic',
+      'essential': 'Essential'
+    },
+    pageSizes: {
+      A3: { mm: [297, 420], px: [1123, 1587] },
+      A4: { mm: [210, 297], px: [794, 1123] },
+      A5: { mm: [148, 210], px: [559, 794] },
+      Letter: { mm: [215.9, 279.4], px: [816, 1056] },
+      Legal: { mm: [215.9, 355.6], px: [816, 1344] }
+    },
+    allowedImageTypes: ['image/png', 'image/jpeg', 'image/webp', 'image/gif', 'image/svg+xml']
+  };
+
+  const SAMPLE_TITLE = 'Q4 Business Review — Northstar Coffee Co.';
+
+  function buildSampleCharts(theme = 'classic') {
+    const isDark = theme === 'dark-classic';
+    const bg = isDark ? '#0B0B0D' : theme === 'essential' ? '#FFFFFF' : '#FBF8F1';
+    const border = isDark ? '#2B2B30' : theme === 'essential' ? '#E2E2E6' : '#E0D8C8';
+    const fg = isDark ? '#F2F2F2' : '#18181B';
+    const muted = isDark ? '#9A9AA2' : '#64646B';
+    const grid = isDark ? '#242429' : '#E6E2D8';
+    const primary = isDark ? '#C6A86B' : theme === 'essential' ? '#18181B' : '#8A6F3B';
+    const secondary = isDark ? '#5C6F84' : theme === 'essential' ? '#71717A' : '#5E748A';
+    const positive = isDark ? '#7FA88D' : '#4C7A5B';
+
+    const toUrl = svg => 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
+
+    // Chart 1: Quarterly Revenue vs. Target (Grouped Bar Chart)
+    const revSvg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 680 265" width="680" height="265">
+      <rect x="0.5" y="0.5" width="679" height="264" rx="4" fill="${bg}" stroke="${border}"/>
+      <text x="24" y="30" font-family="Inter,Segoe UI,Arial,sans-serif" font-size="13" font-weight="600" fill="${fg}">Quarterly Revenue vs. Target ($K)</text>
+      <text x="24" y="47" font-family="Inter,Segoe UI,Arial,sans-serif" font-size="10.5" fill="${muted}">FY 2026 consolidated performance across retail, wholesale &amp; online subscriptions</text>
+      <rect x="498" y="21" width="10" height="10" rx="2" fill="${primary}"/>
+      <text x="513" y="30" font-family="Inter,Segoe UI,Arial,sans-serif" font-size="10.5" fill="${muted}">Actual</text>
+      <rect x="564" y="21" width="10" height="10" rx="2" fill="${secondary}"/>
+      <text x="579" y="30" font-family="Inter,Segoe UI,Arial,sans-serif" font-size="10.5" fill="${muted}">Target</text>
+      <line x1="60" y1="210" x2="646" y2="210" stroke="${grid}" stroke-width="1"/>
+      <line x1="60" y1="170" x2="646" y2="170" stroke="${grid}" stroke-width="1" stroke-dasharray="3 3"/>
+      <line x1="60" y1="130" x2="646" y2="130" stroke="${grid}" stroke-width="1" stroke-dasharray="3 3"/>
+      <line x1="60" y1="90" x2="646" y2="90" stroke="${grid}" stroke-width="1" stroke-dasharray="3 3"/>
+      <text x="50" y="214" text-anchor="end" font-family="JetBrains Mono,Consolas,monospace" font-size="10" fill="${muted}">0</text>
+      <text x="50" y="174" text-anchor="end" font-family="JetBrains Mono,Consolas,monospace" font-size="10" fill="${muted}">250</text>
+      <text x="50" y="134" text-anchor="end" font-family="JetBrains Mono,Consolas,monospace" font-size="10" fill="${muted}">500</text>
+      <text x="50" y="94" text-anchor="end" font-family="JetBrains Mono,Consolas,monospace" font-size="10" fill="${muted}">750</text>
+      <!-- Q1: Actual 420, Target 400 -->
+      <rect x="100" y="142.8" width="38" height="67.2" rx="2" fill="${primary}"/>
+      <rect x="144" y="146" width="38" height="64" rx="2" fill="${secondary}" opacity="0.65"/>
+      <text x="119" y="137" text-anchor="middle" font-family="JetBrains Mono,Consolas,monospace" font-size="10" fill="${fg}">420</text>
+      <text x="163" y="140" text-anchor="middle" font-family="JetBrains Mono,Consolas,monospace" font-size="10" fill="${muted}">400</text>
+      <text x="141" y="232" text-anchor="middle" font-family="Inter,Segoe UI,Arial,sans-serif" font-size="11.5" font-weight="500" fill="${fg}">Q1 2026</text>
+      <!-- Q2: Actual 510, Target 480 -->
+      <rect x="242" y="128.4" width="38" height="81.6" rx="2" fill="${primary}"/>
+      <rect x="286" y="133.2" width="38" height="76.8" rx="2" fill="${secondary}" opacity="0.65"/>
+      <text x="261" y="122" text-anchor="middle" font-family="JetBrains Mono,Consolas,monospace" font-size="10" fill="${fg}">510</text>
+      <text x="305" y="127" text-anchor="middle" font-family="JetBrains Mono,Consolas,monospace" font-size="10" fill="${muted}">480</text>
+      <text x="283" y="232" text-anchor="middle" font-family="Inter,Segoe UI,Arial,sans-serif" font-size="11.5" font-weight="500" fill="${fg}">Q2 2026</text>
+      <!-- Q3: Actual 590, Target 560 -->
+      <rect x="384" y="115.6" width="38" height="94.4" rx="2" fill="${primary}"/>
+      <rect x="428" y="120.4" width="38" height="89.6" rx="2" fill="${secondary}" opacity="0.65"/>
+      <text x="403" y="110" text-anchor="middle" font-family="JetBrains Mono,Consolas,monospace" font-size="10" fill="${fg}">590</text>
+      <text x="447" y="114" text-anchor="middle" font-family="JetBrains Mono,Consolas,monospace" font-size="10" fill="${muted}">560</text>
+      <text x="425" y="232" text-anchor="middle" font-family="Inter,Segoe UI,Arial,sans-serif" font-size="11.5" font-weight="500" fill="${fg}">Q3 2026</text>
+      <!-- Q4: Actual 720, Target 650 -->
+      <rect x="526" y="94.8" width="38" height="115.2" rx="2" fill="${primary}"/>
+      <rect x="570" y="106" width="38" height="104" rx="2" fill="${secondary}" opacity="0.65"/>
+      <text x="545" y="89" text-anchor="middle" font-family="JetBrains Mono,Consolas,monospace" font-size="10" font-weight="600" fill="${positive}">720</text>
+      <text x="589" y="100" text-anchor="middle" font-family="JetBrains Mono,Consolas,monospace" font-size="10" fill="${muted}">650</text>
+      <text x="567" y="232" text-anchor="middle" font-family="Inter,Segoe UI,Arial,sans-serif" font-size="11.5" font-weight="500" fill="${fg}">Q4 2026</text>
+    </svg>`;
+
+    // Chart 2: Active Subscribers & Repeat Rate (Area Line Chart)
+    const growthSvg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 680 245" width="680" height="245">
+      <defs>
+        <linearGradient id="subFill" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stop-color="${primary}" stop-opacity="0.28"/>
+          <stop offset="100%" stop-color="${primary}" stop-opacity="0.02"/>
+        </linearGradient>
+      </defs>
+      <rect x="0.5" y="0.5" width="679" height="244" rx="4" fill="${bg}" stroke="${border}"/>
+      <text x="24" y="30" font-family="Inter,Segoe UI,Arial,sans-serif" font-size="13" font-weight="600" fill="${fg}">Monthly Active Subscribers (Jan – Dec 2026)</text>
+      <text x="24" y="47" font-family="Inter,Segoe UI,Arial,sans-serif" font-size="10.5" fill="${muted}">Steady compounding growth following the Q2 referral launch (+86% YoY)</text>
+      <line x1="58" y1="196" x2="646" y2="196" stroke="${grid}" stroke-width="1"/>
+      <line x1="58" y1="154" x2="646" y2="154" stroke="${grid}" stroke-width="1" stroke-dasharray="3 3"/>
+      <line x1="58" y1="112" x2="646" y2="112" stroke="${grid}" stroke-width="1" stroke-dasharray="3 3"/>
+      <line x1="58" y1="70" x2="646" y2="70" stroke="${grid}" stroke-width="1" stroke-dasharray="3 3"/>
+      <text x="48" y="200" text-anchor="end" font-family="JetBrains Mono,Consolas,monospace" font-size="10" fill="${muted}">0</text>
+      <text x="48" y="158" text-anchor="end" font-family="JetBrains Mono,Consolas,monospace" font-size="10" fill="${muted}">4k</text>
+      <text x="48" y="116" text-anchor="end" font-family="JetBrains Mono,Consolas,monospace" font-size="10" fill="${muted}">8k</text>
+      <text x="48" y="74" text-anchor="end" font-family="JetBrains Mono,Consolas,monospace" font-size="10" fill="${muted}">12k</text>
+      <path d="M68,141 L120,136 L172,130 L224,121 L276,113 L328,108 L380,101 L432,96 L484,89 L536,83 L588,78 L636,72 L636,196 L68,196 Z" fill="url(#subFill)"/>
+      <polyline fill="none" stroke="${primary}" stroke-width="2.4" stroke-linejoin="round" stroke-linecap="round"
+        points="68,141 120,136 172,130 224,121 276,113 328,108 380,101 432,96 484,89 536,83 588,78 636,72"/>
+      <circle cx="68" cy="141" r="3.5" fill="${bg}" stroke="${primary}" stroke-width="2"/>
+      <circle cx="224" cy="121" r="3.5" fill="${bg}" stroke="${primary}" stroke-width="2"/>
+      <circle cx="380" cy="101" r="3.5" fill="${bg}" stroke="${primary}" stroke-width="2"/>
+      <circle cx="536" cy="83" r="3.5" fill="${bg}" stroke="${primary}" stroke-width="2"/>
+      <circle cx="636" cy="72" r="4.5" fill="${primary}"/>
+      <text x="72" y="131" font-family="JetBrains Mono,Consolas,monospace" font-size="9.5" fill="${muted}">5.2k</text>
+      <text x="630" y="62" text-anchor="end" font-family="JetBrains Mono,Consolas,monospace" font-size="10" font-weight="600" fill="${positive}">11.8k (+86%)</text>
+      <text x="68" y="217" text-anchor="middle" font-family="JetBrains Mono,Consolas,monospace" font-size="9.5" fill="${muted}">Jan</text>
+      <text x="172" y="217" text-anchor="middle" font-family="JetBrains Mono,Consolas,monospace" font-size="9.5" fill="${muted}">Mar</text>
+      <text x="276" y="217" text-anchor="middle" font-family="JetBrains Mono,Consolas,monospace" font-size="9.5" fill="${muted}">May</text>
+      <text x="380" y="217" text-anchor="middle" font-family="JetBrains Mono,Consolas,monospace" font-size="9.5" fill="${muted}">Jul</text>
+      <text x="484" y="217" text-anchor="middle" font-family="JetBrains Mono,Consolas,monospace" font-size="9.5" fill="${muted}">Sep</text>
+      <text x="588" y="217" text-anchor="middle" font-family="JetBrains Mono,Consolas,monospace" font-size="9.5" fill="${muted}">Nov</text>
+      <text x="636" y="217" text-anchor="middle" font-family="JetBrains Mono,Consolas,monospace" font-size="9.5" fill="${fg}">Dec</text>
+    </svg>`;
+
+    // Chart 3: Revenue Mix by Channel (Horizontal Breakdown)
+    const mixSvg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 680 182" width="680" height="182">
+      <rect x="0.5" y="0.5" width="679" height="181" rx="4" fill="${bg}" stroke="${border}"/>
+      <text x="24" y="28" font-family="Inter,Segoe UI,Arial,sans-serif" font-size="13" font-weight="600" fill="${fg}">FY 2026 Revenue Mix by Channel ($2.24M Total)</text>
+      <!-- Online Subscriptions: 46% -->
+      <text x="24" y="64" font-family="Inter,Segoe UI,Arial,sans-serif" font-size="11.5" fill="${fg}">Online Subscriptions</text>
+      <rect x="190" y="51" width="400" height="16" rx="2" fill="${grid}"/>
+      <rect x="190" y="51" width="184" height="16" rx="2" fill="${primary}"/>
+      <text x="602" y="63" font-family="JetBrains Mono,Consolas,monospace" font-size="11" fill="${fg}">46% ($1.03M)</text>
+      <!-- Retail Cafes: 34% -->
+      <text x="24" y="99" font-family="Inter,Segoe UI,Arial,sans-serif" font-size="11.5" fill="${fg}">Retail Cafés (4 stores)</text>
+      <rect x="190" y="86" width="400" height="16" rx="2" fill="${grid}"/>
+      <rect x="190" y="86" width="136" height="16" rx="2" fill="${secondary}"/>
+      <text x="602" y="98" font-family="JetBrains Mono,Consolas,monospace" font-size="11" fill="${fg}">34% ($0.76M)</text>
+      <!-- Office Wholesale: 20% -->
+      <text x="24" y="134" font-family="Inter,Segoe UI,Arial,sans-serif" font-size="11.5" fill="${fg}">Office Wholesale</text>
+      <rect x="190" y="121" width="400" height="16" rx="2" fill="${grid}"/>
+      <rect x="190" y="121" width="80" height="16" rx="2" fill="${positive}"/>
+      <text x="602" y="133" font-family="JetBrains Mono,Consolas,monospace" font-size="11" fill="${fg}">20% ($0.45M)</text>
+      <text x="24" y="162" font-family="Inter,Segoe UI,Arial,sans-serif" font-size="10" fill="${muted}">Source: Internal Finance &amp; Billing Dashboard · Full-year unaudited figures</text>
+    </svg>`;
+
+    return [
+      { id: 'img_sample_rev', name: 'quarterly-revenue-chart.svg', type: 'image/svg+xml', dataUrl: toUrl(revSvg), size: revSvg.length },
+      { id: 'img_sample_growth', name: 'subscriber-growth-chart.svg', type: 'image/svg+xml', dataUrl: toUrl(growthSvg), size: growthSvg.length },
+      { id: 'img_sample_mix', name: 'revenue-mix-chart.svg', type: 'image/svg+xml', dataUrl: toUrl(mixSvg), size: mixSvg.length }
+    ];
+  }
+
+  const SAMPLE_SOURCE = String.raw`# Annual Performance Summary
+
+**Key result:** Northstar Coffee Co. closed FY 2026 with **$2.24M in total revenue** (+31% year over year), **61.4% gross margin**, and **11,800 active subscribers** — beating its annual target by $150K while keeping customer acquisition costs flat.
+
+## 1. Quarterly Revenue vs. Target
+
+All three channels outperformed Q4 forecasts, led by strong holiday gifting and corporate coffee subscriptions.
+
+![Figure 1: Quarterly Revenue vs. Target (FY 2026)](#img_sample_rev)
+
+| Quarter | Actual Revenue | Target | Variance | Gross Margin | Net Profit |
+|---|---:|---:|---:|---:|---:|
+| Q1 2026 | $420,000 | $400,000 | +5.0% | 58.2% | $48,300 |
+| Q2 2026 | $510,000 | $480,000 | +6.3% | 60.1% | $71,400 |
+| Q3 2026 | $590,000 | $560,000 | +5.4% | 62.0% | $94,400 |
+| Q4 2026 | $720,000 | $650,000 | +10.8% | 64.1% | $136,800 |
+| **FY Total** | **$2,240,000** | **$2,090,000** | **+7.2%** | **61.4%** | **$350,900** |
+
+## 2. Subscription Growth & Retention
+
+Launching the two-sided referral program in April lowered blended acquisition cost and drove steady monthly compounding through December.
+
+![Figure 2: Monthly Active Subscribers (Jan – Dec 2026)](#img_sample_growth)
+
+**Note:** Monthly logo churn dropped from **4.8%** in Q1 to **2.9%** in Q4 after introducing flexible pause dates and a 2-week roast reminder email.
+
+## 3. Channel Revenue Mix & Economics
+
+Online subscriptions now represent nearly half of total revenue and carry the highest contribution margin across the business.
+
+![Figure 3: FY 2026 Revenue Mix by Channel](#img_sample_mix)
+
+| Acquisition Channel | Spend | New Customers | Avg. CAC | 12-Mo. LTV | Payback |
+|---|---:|---:|---:|---:|---:|
+| Organic Search & Blog | $18,400 | 1,920 | $9.58 | $284 | 0.9 mo |
+| Customer Referrals | $26,000 | 2,410 | $10.79 | $312 | 1.0 mo |
+| Paid Social | $64,500 | 1,680 | $38.39 | $246 | 3.7 mo |
+| Local Café QR Cards | $8,200 | 1,140 | $7.19 | $268 | 0.7 mo |
+
+### Unit Economics Summary
+
+\[
+\text{Gross Margin} = \frac{\$2,240,000 - \$864,640}{\$2,240,000} = 61.4\%
+\]
+
+\[
+\text{Blended LTV : CAC Ratio} = \frac{\$278}{\$16.38} \approx 17.0 : 1
+\]
+
+## 4. Pricing Tier Comparison
+
+| Feature | Starter ($19/mo) | House Favorite ($34/mo) | Office Plan ($189/mo) |
+|---|---|---|---|
+| Whole-bean volume | 1 bag (340 g) | 2 bags (680 g) | 12 bags (4.1 kg) |
+| Delivery schedule | Monthly | Bi-weekly or Monthly | Weekly |
+| Free shipping | Orders over $25 | Always included | Always included |
+| Share of subscribers | 28% | **61%** | 11% |
+
+## 5. Priorities for Q1 2027
+
+**Example:** Increasing Office Plan adoption by just 40 accounts adds approximately **$90,720 in annual recurring revenue** with minimal marketing overhead.
+
+1. **Expand Office Wholesale:** Launch a 14-day office tasting kit targeting local teams of 15–80 employees.
+2. **Protect Repeat Retention:** Add one-click SMS skip/swap options to cut Q1 churn below **2.5%**.
+3. **Shift Paid Budget:** Reallocate 25% of Paid Social spend toward referral rewards and café QR cards.
+4. **Prepare Roastery Capacity:** Lock in green-bean supplier contracts before Q2 seasonal price increases.
+
+**Important:** Review inventory buffer levels and cash-flow projections in the January leadership sync before approving the Q1 equipment order.`;
+
+  /* 2. STATE STORE (separated domains)
+     ------------------------------------------------------------------------ */
+  const $ = id => document.getElementById(id);
+  const REDUCED_MOTION = matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  const store = {
+    editor: {
+      title: '',
+      source: '',
+      lastSavedSignature: '',
+      undoSnapshot: null,
+      history: [''],
+      historyIndex: 0,
+      resetPoint: null
+    },
+    settings: {
+      theme: 'classic',       // 'classic' | 'dark-classic' | 'essential'
+      fontSize: 15,           // 11..26 px
+      pageSize: 'A4',         // 'A3' | 'A4' | 'A5' | 'Letter' | 'Legal'
+      orientation: 'portrait',// 'portrait' | 'landscape'
+      viewMode: 'typeset',    // 'typeset' | 'plain'
+      splitPct: CONFIG.defaultSplitPct
+    },
+    render: {
+      seq: 0,
+      mathStatus: 'loading',  // 'loading' | 'ready' | 'error'
+      mathCount: 0,
+      tableCount: 0,
+      estPages: 1,
+      svgStyleInjected: false,
+      lastRenderedHash: ''
+    },
+    persistence: {
+      db: null,
+      storageMode: 'indexeddb', // 'indexeddb' | 'memory'
+      currentNoteId: null,
+      notes: [],
+      searchQuery: '',
+      dirty: false
+    },
+    assets: {
+      map: new Map()          // id -> { id, name, type, dataUrl, size }
+    },
+    exportState: {
+      phase: 'idle',          // 'idle' | 'preparing' | 'rendering' | 'building' | 'downloading' | 'success' | 'error'
+      vectorAvailable: false,
+      browserName: null
+    },
+    ui: {
+      inWorkspace: false,
+      railOpen: false,
+      mobileView: 'both',
+      activeStage: -1
+    }
+  };
+
+  /* Bounded LRU cache for rendered MathJax SVG markup */
+  const mathCache = new Map();
+  function cacheGet(key) {
+    if (!mathCache.has(key)) return undefined;
+    const val = mathCache.get(key);
+    mathCache.delete(key);
+    mathCache.set(key, val);
+    return val;
+  }
+  function cacheSet(key, val) {
+    if (mathCache.has(key)) mathCache.delete(key);
+    mathCache.set(key, val);
+    if (mathCache.size > CONFIG.mathCacheLimit) {
+      const oldest = mathCache.keys().next().value;
+      mathCache.delete(oldest);
+    }
+  }
+
+  /* DOM refs */
+  const dom = {
+    cover: $('cover'),
+    coverNav: $('cover-nav'),
+    app: $('app'),
+    wsBody: $('ws-body'),
+    notesRail: $('notes-rail'),
+    railToggleBtn: $('rail-toggle-btn'),
+    editorPane: $('editor-pane'),
+    previewPane: $('preview-pane'),
+    splitter: $('splitter'),
+    docName: $('doc-name'),
+    ta: $('in'),
+    out: $('out'),
+    paperScroll: $('paper-scroll'),
+    paperSpecLabel: $('paper-spec-label'),
+    paperPagesLabel: $('paper-pages-label'),
+    statLine: $('stat-line'),
+    mathStatusBtn: $('math-status-btn'),
+    saveStatus: $('save-status'),
+    saveStatusText: $('save-status-text'),
+    pdfEnginePill: $('pdf-engine-pill'),
+    themeSelect: $('theme-select'),
+    fsDec: $('fs-dec'),
+    fsInc: $('fs-inc'),
+    fsMenuBtn: $('fs-menu-btn'),
+    fsPopover: $('fs-popover'),
+    fsSlider: $('fs-slider'),
+    fsPopoverVal: $('fs-popover-val'),
+    pageSize: $('page-size'),
+    pdfBtn: $('pdf-btn'),
+    imgMenuBtn: $('img-menu-btn'),
+    imgPopover: $('img-popover'),
+    assetStrip: $('asset-strip'),
+    assetCount: $('asset-count'),
+    assetList: $('asset-list'),
+    noteList: $('note-list'),
+    noteCount: $('note-count'),
+    noteSearch: $('note-search'),
+    railSearchWrap: $('rail-search-wrap'),
+    storageInfo: $('storage-info'),
+    toastRegion: $('toast-region')
+  };
+
+  /* 3. STORAGE LAYER (IndexedDB v1 + legacy migration + localStorage prefs)
+     ------------------------------------------------------------------------ */
+  function openDatabase() {
+    return new Promise((resolve, reject) => {
+      if (!('indexedDB' in window)) return reject(new Error('IndexedDB unavailable'));
+      let req;
+      try { req = indexedDB.open(CONFIG.dbName, CONFIG.dbVersion); }
+      catch (e) { return reject(e); }
+      req.onupgradeneeded = () => {
+        const db = req.result;
+        if (!db.objectStoreNames.contains('notes')) {
+          const notes = db.createObjectStore('notes', { keyPath: 'id' });
+          notes.createIndex('updatedAt', 'updatedAt');
+        }
+        if (!db.objectStoreNames.contains('kv')) {
+          db.createObjectStore('kv', { keyPath: 'key' });
+        }
+      };
+      req.onsuccess = () => resolve(req.result);
+      req.onerror = () => reject(req.error || new Error('Failed to open IndexedDB'));
+    });
+  }
+
+  function idbOp(storeName, mode, fn) {
+    const db = store.persistence.db;
+    if (!db) return Promise.resolve(null);
+    return new Promise((resolve, reject) => {
+      try {
+        const tx = db.transaction(storeName, mode);
+        const os = tx.objectStore(storeName);
+        const req = fn(os);
+        req.onsuccess = () => resolve(req.result);
+        req.onerror = () => reject(req.error);
+      } catch (e) { reject(e); }
+    });
+  }
+
+  function loadPrefsSync() {
+    try {
+      const raw = localStorage.getItem(CONFIG.prefKey) || localStorage.getItem(CONFIG.legacyPrefsKey);
+      if (!raw) return;
+      const p = JSON.parse(raw);
+      if (CONFIG.themes.includes(p.theme)) store.settings.theme = p.theme;
+      else if (p.theme === 'obsidian') store.settings.theme = 'dark-classic';
+      if (typeof p.fontSize === 'number' && p.fontSize >= CONFIG.fontMin && p.fontSize <= CONFIG.fontMax) {
+        store.settings.fontSize = p.fontSize;
+      }
+      if (typeof p.pageSize === 'string') {
+        if (CONFIG.pageSizes[p.pageSize]) store.settings.pageSize = p.pageSize;
+        else {
+          const match = Object.entries(CONFIG.pageSizes).find(([, v]) => v.px.join(',') === p.pageSize);
+          if (match) store.settings.pageSize = match[0];
+        }
+      }
+      if (p.orientation === 'portrait' || p.orientation === 'landscape') store.settings.orientation = p.orientation;
+      else if (typeof p.landscape === 'boolean') store.settings.orientation = p.landscape ? 'landscape' : 'portrait';
+      if (typeof p.splitPct === 'number' && p.splitPct >= 24 && p.splitPct <= 64) store.settings.splitPct = p.splitPct;
+    } catch {}
+  }
+
+  function savePrefs() {
+    try {
+      localStorage.setItem(CONFIG.prefKey, JSON.stringify({
+        theme: store.settings.theme,
+        fontSize: store.settings.fontSize,
+        pageSize: store.settings.pageSize,
+        orientation: store.settings.orientation,
+        splitPct: store.settings.splitPct
+      }));
+    } catch {}
+  }
+
+  function serializeAssets() {
+    return [...store.assets.map.values()].map(a => ({
+      id: a.id, name: a.name, type: a.type, dataUrl: a.dataUrl, size: a.size
+    }));
+  }
+
+  function restoreAssets(list) {
+    store.assets.map.clear();
+    if (Array.isArray(list)) {
+      list.forEach(a => {
+        if (a && a.id && typeof a.dataUrl === 'string' && a.dataUrl.startsWith('data:image/')) {
+          store.assets.map.set(a.id, a);
+        }
+      });
+    }
+    renderAssetStrip();
+  }
+
+  async function initStorage() {
+    try {
+      store.persistence.db = await openDatabase();
+      store.persistence.storageMode = 'indexeddb';
+      dom.storageInfo.textContent = 'Stored locally in IndexedDB.';
+
+      // Migrate legacy localStorage notes if present (non-destructive)
+      try {
+        const legacy = JSON.parse(localStorage.getItem(CONFIG.legacyNotesKey) || '[]');
+        if (Array.isArray(legacy) && legacy.length) {
+          const existing = await idbOp('notes', 'readonly', os => os.getAll());
+          if (!existing || existing.length === 0) {
+            for (const n of legacy) {
+              if (!n || typeof n.text !== 'string') continue;
+              await idbOp('notes', 'readwrite', os => os.put({
+                id: String(n.id || 'n_' + Date.now() + Math.random().toString(36).slice(2, 6)),
+                title: String(n.title || 'Untitled document'),
+                source: n.text,
+                createdAt: n.at || Date.now(),
+                updatedAt: n.at || Date.now(),
+                documentTheme: 'classic',
+                fontSize: 15,
+                pageSize: 'A4',
+                orientation: 'portrait',
+                assets: [],
+                version: 1
+              }));
+            }
+          }
+        }
+      } catch {}
+
+      const notes = await idbOp('notes', 'readonly', os => os.getAll());
+      store.persistence.notes = Array.isArray(notes) ? notes : [];
+      renderNoteList();
+
+      const draft = await idbOp('kv', 'readonly', os => os.get('draft'));
+      if (draft && draft.value && typeof draft.value.source === 'string') {
+        store.editor.title = draft.value.title || '';
+        store.editor.source = draft.value.source || '';
+        store.persistence.currentNoteId = draft.value.currentNoteId || null;
+        dom.docName.value = store.editor.title;
+        dom.ta.value = store.editor.source;
+        restoreAssets(draft.value.assets);
+        resetHistory(store.editor.source);
+        store.editor.resetPoint = { title: store.editor.title, source: store.editor.source, assets: serializeAssets() };
+        setSaveStatus('saved', 'Draft restored');
+      }
+    } catch (err) {
+      store.persistence.storageMode = 'memory';
+      dom.storageInfo.textContent = 'Session storage only (IndexedDB unavailable).';
+      setSaveStatus('error', 'Local only');
+    }
+  }
+
+  let draftTimer;
+  function scheduleDraftSave() {
+    setSaveStatus('unsaved', 'Unsaved');
+    clearTimeout(draftTimer);
+    draftTimer = setTimeout(persistDraft, CONFIG.draftDebounceMs);
+  }
+
+  async function persistDraft() {
+    if (store.persistence.storageMode !== 'indexeddb') {
+      setSaveStatus('error', 'Session only');
+      return;
+    }
+    try {
+      setSaveStatus('saving', 'Saving…');
+      await idbOp('kv', 'readwrite', os => os.put({
+        key: 'draft',
+        value: {
+          title: store.editor.title,
+          source: store.editor.source,
+          currentNoteId: store.persistence.currentNoteId,
+          assets: serializeAssets(),
+          updatedAt: Date.now()
+        }
+      }));
+      const sig = `${store.editor.title}\0${store.editor.source}\0${store.assets.map.size}`;
+      store.persistence.dirty = sig !== store.editor.lastSavedSignature;
+      setSaveStatus('saved', store.persistence.currentNoteId && !store.persistence.dirty ? 'Saved' : 'Draft saved');
+    } catch {
+      setSaveStatus('error', 'Save failed');
+      notify('Changes are available in this session but could not be saved locally.', { variant: 'error' });
+    }
+  }
+
+  function setSaveStatus(state, text) {
+    dom.saveStatus.dataset.state = state;
+    dom.saveStatusText.textContent = text;
+  }
+
+  /* 4. NOTIFICATIONS & DIALOGS
+     ------------------------------------------------------------------------ */
+  function notify(message, opts = {}) {
+    const { variant = 'neutral', duration = 3200, actionLabel = null, onAction = null, id = null } = opts;
+    if (id) {
+      const existing = dom.toastRegion.querySelector(`[data-toast-id="${id}"]`);
+      if (existing) existing.remove();
+    }
+    while (dom.toastRegion.children.length >= 3) dom.toastRegion.firstElementChild.remove();
+
+    const toast = document.createElement('div');
+    toast.className = `toast${variant === 'error' ? ' is-error' : variant === 'accent' ? ' is-accent' : ''}`;
+    if (id) toast.dataset.toastId = id;
+
+    const span = document.createElement('span');
+    span.textContent = message;
+    toast.append(span);
+
+    if (actionLabel && typeof onAction === 'function') {
+      const act = document.createElement('button');
+      act.type = 'button';
+      act.className = 'toast-action';
+      act.textContent = actionLabel;
+      act.addEventListener('click', () => {
+        onAction();
+        toast.remove();
+      });
+      toast.append(act);
+    }
+
+    const close = document.createElement('button');
+    close.type = 'button';
+    close.className = 'toast-close';
+    close.setAttribute('aria-label', 'Dismiss notification');
+    close.textContent = '×';
+    close.addEventListener('click', () => toast.remove());
+    toast.append(close);
+
+    dom.toastRegion.append(toast);
+    if (duration > 0) {
+      setTimeout(() => { if (toast.isConnected) toast.remove(); }, duration);
+    }
+    return toast;
+  }
+
+  function openDialog(id) {
+    closeAllPopovers();
+    const el = $(id);
+    if (!el) return;
+    el.hidden = false;
+    const focusable = el.querySelector('button, input, [tabindex="0"]');
+    if (focusable) focusable.focus();
+  }
+
+  function closeDialog(id) {
+    const el = $(id);
+    if (el) el.hidden = true;
+  }
+
+  function confirmAction({ title, message, buttons }) {
+    return new Promise(resolve => {
+      $('confirm-title').textContent = title;
+      $('confirm-message').textContent = message;
+      const foot = $('confirm-actions');
+      foot.innerHTML = '';
+      buttons.forEach(b => {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = `btn btn-sm${b.variant ? ' ' + b.variant : ''}`;
+        btn.textContent = b.label;
+        btn.addEventListener('click', () => {
+          closeDialog('confirm-dialog');
+          resolve(b.value);
+        });
+        foot.append(btn);
+      });
+      openDialog('confirm-dialog');
+    });
+  }
+
+  function closeAllPopovers() {
+    dom.fsPopover.hidden = true;
+    dom.fsMenuBtn.setAttribute('aria-expanded', 'false');
+    dom.imgPopover.hidden = true;
+    dom.imgMenuBtn.setAttribute('aria-expanded', 'false');
+  }
+
+  /* 5. CLIPBOARD EXTRACTION (Rich ChatGPT / KaTeX / MathJax / HTML)
+     ------------------------------------------------------------------------ */
+  function registerImage(dataUrl, name = 'figure', type = 'image/png', size = 0) {
+    const id = 'img_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 6);
+    store.assets.map.set(id, { id, name, type, dataUrl, size });
+    renderAssetStrip();
+    scheduleDraftSave();
+    return id;
+  }
+
+  function htmlNodeToMd(node) {
+    if (node.nodeType === 3) return node.textContent;
+    if (node.nodeType !== 1) return '';
+    const tag = node.tagName;
+    const cl = node.classList;
+
+    // KaTeX rich copy
+    const katexTex = () => node.querySelector('annotation[encoding="application/x-tex"], annotation')?.textContent;
+    if (cl.contains('katex-display') && katexTex()) {
+      return `\n\n\\[\n${katexTex().trim()}\n\\]\n\n`;
+    }
+    if (cl.contains('katex') && katexTex()) {
+      return `\\(${katexTex().trim()}\\)`;
+    }
+
+    // Raw MathML annotation
+    if (tag === 'MATH') {
+      const ann = node.querySelector('annotation[encoding="application/x-tex"], annotation');
+      if (ann?.textContent) {
+        const isDisplay = node.getAttribute('display') === 'block';
+        return isDisplay ? `\n\n\\[\n${ann.textContent.trim()}\n\\]\n\n` : `\\(${ann.textContent.trim()}\\)`;
+      }
+      return node.textContent;
+    }
+
+    // MathJax container
+    if (tag === 'MJX-CONTAINER') {
+      const ann = node.querySelector('annotation[encoding="application/x-tex"]');
+      if (ann?.textContent) {
+        return node.getAttribute('display') === 'true'
+          ? `\n\n\\[\n${ann.textContent.trim()}\n\\]\n\n`
+          : `\\(${ann.textContent.trim()}\\)`;
+      }
+      const alt = node.getAttribute('aria-label') || node.querySelector('title')?.textContent;
+      if (alt) return alt;
+    }
+
+    if (tag === 'IMG') {
+      const src = node.getAttribute('src') || '';
+      const alt = (node.getAttribute('alt') || 'figure').replace(/[\[\]]/g, '').trim() || 'figure';
+      if (src.startsWith('data:image/')) {
+        const id = registerImage(src, alt, 'image/png', src.length);
+        return `\n\n![${alt}](#${id})\n\n`;
+      }
+      return `\n\n[Image: ${alt}]\n\n`;
+    }
+
+    if (tag === 'SVG' && node.getAttribute('width') && Number(String(node.getAttribute('width')).replace(/[^\d.]/g, '')) > 48) {
+      try {
+        const svgStr = new XMLSerializer().serializeToString(node);
+        const dataUrl = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svgStr);
+        const id = registerImage(dataUrl, 'graph.svg', 'image/svg+xml', svgStr.length);
+        return `\n\n![graph](#${id})\n\n`;
+      } catch { return ''; }
+    }
+
+    if (tag === 'PRE') {
+      const langClass = node.querySelector('code')?.className || '';
+      const lang = (langClass.match(/language-([\w-]+)/) || [])[1] || '';
+      return `\n\n\`\`\`${lang}\n${node.textContent.replace(/\n$/, '')}\n\`\`\`\n\n`;
+    }
+    if (tag === 'CODE' && node.parentElement?.tagName !== 'PRE') {
+      return `\`${node.textContent}\``;
+    }
+    if (tag === 'TABLE') {
+      const rows = [...node.querySelectorAll('tr')];
+      if (!rows.length) return '';
+      const lines = rows.map((tr, ri) => {
+        const cells = [...tr.children].map(td =>
+          htmlNodeToMd(td)
+            .replace(/\s+/g, ' ')
+            .trim()
+            .replace(/(?<!\\)\|/g, '\\vert ')
+        );
+        const rowLine = '| ' + cells.join(' | ') + ' |';
+        return ri === 0 ? `${rowLine}\n|${cells.map(() => '---').join('|')}|` : rowLine;
+      });
+      return `\n\n${lines.join('\n')}\n\n`;
+    }
+
+    if (['STYLE', 'SCRIPT', 'BUTTON', 'NAV', 'FOOTER'].includes(tag)) return '';
+
+    const children = [...node.childNodes].map(htmlNodeToMd).join('');
+    if (/^H[1-6]$/.test(tag)) return `\n\n${'#'.repeat(+tag[1])} ${children.trim()}\n\n`;
+    if (tag === 'LI') {
+      const isOl = node.parentNode?.tagName === 'OL';
+      const idx = [...(node.parentNode?.children || [])].indexOf(node) + 1;
+      return `\n${isOl ? idx + '. ' : '- '}${children.trim()}`;
+    }
+    if (tag === 'STRONG' || tag === 'B') return children.trim() ? `**${children.trim()}**` : children;
+    if (tag === 'EM' || tag === 'I') return children.trim() ? `*${children.trim()}*` : children;
+    if (tag === 'HR') return '\n\n---\n\n';
+    if (tag === 'BR') return '\n';
+    if (tag === 'BLOCKQUOTE') {
+      return '\n\n' + children.trim().split('\n').map(l => '> ' + l).join('\n') + '\n\n';
+    }
+    if (/^(P|DIV|UL|OL|SECTION|ARTICLE)$/.test(tag)) return `\n\n${children}\n\n`;
+    return children;
+  }
+
+  /* 6. SOURCE NORMALIZER & PARSER (currency-safe, table-pipe-safe)
+     ------------------------------------------------------------------------ */
+  const escHtml = s => String(s)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+
+  function cleanRaw(input) {
+    let s = (input || '').replace(/\r\n/g, '\n');
+    // Protect fenced & inline code blocks from normalization
+    const codeKeep = [];
+    s = s.replace(/```[\s\S]*?```|`[^`\n]+`/g, m => `@@PF_CODE_${codeKeep.push(m) - 1}@@`);
+
+    // Decode common copy entities
+    s = s.replace(/&#x20;\*\*/g, '** ')
+         .replace(/&#x20;|&nbsp;|\u00A0/g, ' ')
+         .replace(/&amp;/g, '&')
+         .replace(/&lt;/g, '<')
+         .replace(/&gt;/g, '>')
+         .replace(/&minus;/g, '-')
+         .replace(/&times;/g, '×');
+
+    // Remove ChatGPT citation chips like 【4:0†source】
+    s = s.replace(/【\d+:\d+†[^】]*】/g, '');
+
+    // Remove stray bold markers inside headings: "## **Title**" -> "## Title"
+    s = s.replace(/^(#{1,6}[ \t]+)(.*)$/gm, (_, hash, rest) => hash + rest.replace(/\*\*/g, ''));
+
+    // Repair any already-corrupted single-backslash row-spacing breaks inside LaTeX
+    // (e.g. "\[4pt]" -> "\\[4pt]"), leaving real display delimiters "\[ ... \]" untouched.
+    const ROW_SPACE_RE = /(?<!\\)\\\[\s*(-?\d+(?:\.\d+)?\s*(?:pt|em|ex|mm|cm|in|pc|bp|dd|cc|sp|px))\s*\]/gi;
+    s = s.replace(/\\begin\{([a-zA-Z]+\*?)\}([\s\S]*?)\\end\{\1\}/g, (m, env, inner) =>
+      `\\begin{${env}}${inner.replace(ROW_SPACE_RE, '\\\\[$1]')}\\end{${env}}`);
+
+    // Undo ChatGPT double-escaped delimiters ONLY outside LaTeX environments AND
+    // NEVER when "\\[" is a LaTeX row-break spacing argument like "\\[4pt]" or "\\[0.5em]".
+    const envKeep = [];
+    s = s.replace(/\\begin\{([a-zA-Z]+\*?)\}[\s\S]*?\\end\{\1\}/g, m => `@@PF_ENV_${envKeep.push(m) - 1}@@`);
+    s = s.replace(/\\\\([()\]])/g, '\\$1');
+    s = s.replace(/\\\\\[(?!\s*-?\d+(?:\.\d+)?\s*(?:pt|em|ex|mm|cm|in|pc|bp|dd|cc|sp|px)\s*\])/gi, '\\[');
+    s = s.replace(/@@PF_ENV_(\d+)@@/g, (_, i) => envKeep[+i]);
+
+    s = s.replace(/(\d)\\\./g, '$1.');
+
+    // Collapse excessive blank lines & trailing spaces
+    s = s.replace(/[ \t]+$/gm, '').replace(/\n{3,}/g, '\n\n');
+
+    return s.replace(/@@PF_CODE_(\d+)@@/g, (_, i) => codeKeep[+i]);
+  }
+
+  /* Fix ChatGPT table-cell escaped vertical bars inside math:
+     e.g., "| $X = \|H-T\|$ |" -> single absolute value bars "|H-T|"
+     while preserving genuine norms like "\left\| v \right\|" or "\|x\|_2". */
+  function normalizeTableCellMath(tex, inTableRow) {
+    if (!inTableRow) return tex;
+    let t = tex;
+    // Unescape lone \|...\| pairs inside a table cell if preceded by =, +, -, (, etc.
+    if (/\\\|/.test(t) && !/\\left\\\|/.test(t) && !/\\right\\\|/.test(t)) {
+      // Only convert when count is even (paired bars) and not followed by subscript norm notation
+      const matches = t.match(/\\\|/g) || [];
+      if (matches.length >= 2 && matches.length % 2 === 0 && !/\\\|[^|]+\\\|_/.test(t)) {
+        t = t.replace(/\\\|/g, '|');
+      }
+    }
+    return t;
+  }
+
+  function extractParts(rawSrc) {
+    const math = [];
+    const code = [];
+    const src = cleanRaw(rawSrc);
+
+    const keepMath = (tex, display, inTableRow = false) => {
+      const normalized = normalizeTableCellMath(tex.trim(), inTableRow);
+      if (!normalized) return '';
+      const isBoxed = /^\\boxed\s*\{[\s\S]*\}$/.test(normalized);
+      const id = math.push({ tex: normalized, d: display, boxed: isBoxed }) - 1;
+      return display ? `\n\n@@M${id}@@\n\n` : `@@M${id}@@`;
+    };
+
+    // 1. Protect code blocks & inline code first
+    let s = src.replace(/```[\s\S]*?```|`[^`\n]+`/g, m => `@@C${code.push(m) - 1}@@`);
+
+    // 2. Display math blocks (negative lookbehind prevents matching \\[4pt] row breaks!)
+    s = s.replace(/(?<!\\)\\\[([\s\S]+?)(?<!\\)\\\]/g, (_, t) => keepMath(t, true))
+         .replace(/\$\$([\s\S]+?)\$\$/g, (_, t) => keepMath(t, true))
+         // Bare square-bracket display math emitted by ChatGPT copy
+         .replace(/^[ \t]*\[[ \t]*\n([\s\S]+?)\n[ \t]*\][ \t]*$/gm, (m, t) =>
+           (/[\\=^_∫∑√]/.test(t) && !/^\[/.test(t.trim())) ? keepMath(t, true) : m)
+         .replace(/\\begin\{([a-zA-Z]+\*?)\}[\s\S]+?\\end\{\1\}/g, m => keepMath(m, true));
+
+    // 3. Inline math (processed line-by-line so we know if we're inside a Markdown table row!)
+    s = s.split('\n').map(line => {
+      const isTableRow = /^\s*\|.*\|\s*$/.test(line);
+      let l = line;
+      // \( ... \) (never match double-escaped \\( inside raw text)
+      l = l.replace(/(?<!\\)\\\(([\s\S]+?)(?<!\\)\\\)/g, (_, t) => keepMath(t, false, isTableRow));
+      // Currency-safe $ ... $ (must not start/end with whitespace, must not look like "$20 and $5")
+      l = l.replace(/\$(?!\s)((?:\\.|[^$\n\\])+?)(?<!\s)\$/g, (full, t, offset) => {
+        const after = l[offset + full.length] || '';
+        const before = offset > 0 ? l[offset - 1] : '';
+        // Skip currency like "$20 and $5" or "$20.00"
+        if (/^\d[\d,]*(\.\d+)?\s+(and|or|to|-|–)\s*$/i.test(t)) return full;
+        if (/^\d/.test(t) && /\d/.test(after)) return full;
+        if (/[A-Za-z0-9]/.test(before) && /^\d/.test(t)) return full;
+        if (/^\d[\d,.]*$/.test(t.trim()) && (offset + full.length < l.length && /^\s+[a-z]/i.test(l.slice(offset + full.length)))) {
+          // Single number inside $...$ followed by prose might still be "$5$ heads" in math; allow if no word before digit
+          if (/\b(price|cost|usd|paid|pay|discount|total|fee|bill|worth)\b/i.test(l)) return full;
+        }
+        return keepMath(t, false, isTableRow);
+      });
+      // Bare ( \cmd... ) inline math from copied ChatGPT replies
+      l = l.replace(/\(\s*(\\[a-zA-Z]+(?:[^()\n]|\([^()\n]*\))*?)\s*\)/g, (_, t) => keepMath(t, false, isTableRow));
+      return l;
+    }).join('\n');
+
+    // 4. Restore code blocks
+    s = s.replace(/@@C(\d+)@@/g, (_, i) => code[+i]);
+    return { s, math };
+  }
+
+  /* 7. RECURSIVE LATEX -> UNICODE PLAIN TEXT CONVERTER
+     ------------------------------------------------------------------------ */
+  const SYM = {
+    alpha: 'α', beta: 'β', gamma: 'γ', delta: 'δ', Delta: 'Δ', epsilon: 'ε', varepsilon: 'ε',
+    zeta: 'ζ', eta: 'η', theta: 'θ', vartheta: 'θ', Theta: 'Θ', iota: 'ι', kappa: 'κ',
+    lambda: 'λ', Lambda: 'Λ', mu: 'μ', nu: 'ν', xi: 'ξ', pi: 'π', Pi: 'Π',
+    rho: 'ρ', sigma: 'σ', Sigma: 'Σ', tau: 'τ', upsilon: 'υ', phi: 'φ', varphi: 'φ', Phi: 'Φ',
+    chi: 'χ', psi: 'ψ', Psi: 'Ψ', omega: 'ω', Omega: 'Ω',
+    times: '×', cdot: '·', div: '÷', pm: '±', mp: '∓',
+    le: '≤', leq: '≤', ge: '≥', geq: '≥', neq: '≠', ne: '≠', approx: '≈', equiv: '≡',
+    sim: '~', simeq: '≃', propto: '∝', infty: '∞',
+    int: '∫', iint: '∬', iiint: '∭', oint: '∮', sum: 'Σ', prod: '∏',
+    partial: '∂', nabla: '∇',
+    to: '→', rightarrow: '→', leftarrow: '←', leftrightarrow: '↔',
+    Rightarrow: '⇒', Leftarrow: '⇐', implies: '⇒', iff: '⇔', Leftrightarrow: '⇔', mapsto: '↦',
+    in: '∈', notin: '∉', subset: '⊂', subseteq: '⊆', supset: '⊃', supseteq: '⊇',
+    cup: '∪', cap: '∩', setminus: '∖', emptyset: '∅', varnothing: '∅',
+    forall: '∀', exists: '∃', nexists: '∄', neg: '¬', land: '∧', lor: '∨',
+    ldots: '…', dots: '…', cdots: '⋯', vdots: '⋮', ddots: '⋱',
+    therefore: '∴', because: '∵', angle: '∠', degree: '°', circ: '°',
+    perp: '⊥', parallel: '∥', triangle: '△', square: '□',
+    sin: 'sin', cos: 'cos', tan: 'tan', cot: 'cot', sec: 'sec', csc: 'csc',
+    log: 'log', ln: 'ln', exp: 'exp', lim: 'lim', max: 'max', min: 'min', sup: 'sup', inf: 'inf',
+    det: 'det', dim: 'dim', ker: 'ker', gcd: 'gcd', mod: 'mod', bmod: 'mod', pmod: 'mod',
+    vert: '|', mid: ' | ', lvert: '|', rvert: '|', Vert: '‖', lVert: '‖', rVert: '‖',
+    langle: '⟨', rangle: '⟩', lfloor: '⌊', rfloor: '⌋', lceil: '⌈', rceil: '⌉'
+  };
+  const SUP = {
+    '0': '⁰', '1': '¹', '2': '²', '3': '³', '4': '⁴', '5': '⁵', '6': '⁶', '7': '⁷', '8': '⁸', '9': '⁹',
+    '+': '⁺', '-': '⁻', '−': '⁻', '=': '⁼', '(': '⁽', ')': '⁾',
+    'n': 'ⁿ', 'i': 'ⁱ', 'x': 'ˣ', 'y': 'ʸ', 'k': 'ᵏ', 'T': 'ᵀ', 't': 'ᵗ'
+  };
+  const SUB = {
+    '0': '₀', '1': '₁', '2': '₂', '3': '₃', '4': '₄', '5': '₅', '6': '₆', '7': '₇', '8': '₈', '9': '₉',
+    '+': '₊', '-': '₋', '−': '₋', '=': '₌', '(': '₍', ')': '₎',
+    'a': 'ₐ', 'e': 'ₑ', 'h': 'ₕ', 'i': 'ᵢ', 'j': 'ⱼ', 'k': 'ₖ', 'l': 'ₗ', 'm': 'ₘ',
+    'n': 'ₙ', 'o': 'ₒ', 'p': 'ₚ', 'r': 'ᵣ', 's': 'ₛ', 't': 'ₜ', 'u': 'ᵤ', 'v': 'ᵥ', 'x': 'ₓ'
+  };
+
+  function readBraced(str, pos) {
+    while (pos < str.length && /\s/.test(str[pos])) pos++;
+    if (str[pos] !== '{') return null;
+    let depth = 0;
+    for (let i = pos; i < str.length; i++) {
+      if (str[i] === '\\' && i + 1 < str.length) { i++; continue; }
+      if (str[i] === '{') depth++;
+      else if (str[i] === '}') {
+        depth--;
+        if (depth === 0) return { content: str.slice(pos + 1, i), next: i + 1 };
+      }
+    }
+    return { content: str.slice(pos + 1), next: str.length };
+  }
+
+  function readArg(str, pos) {
+    const b = readBraced(str, pos);
+    if (b) return b;
+    while (pos < str.length && /\s/.test(str[pos])) pos++;
+    if (pos >= str.length) return null;
+    if (str[pos] === '\\') {
+      const m = str.slice(pos).match(/^\\[a-zA-Z]+|^\\./);
+      if (m) return { content: m[0], next: pos + m[0].length };
+    }
+    return { content: str[pos], next: pos + 1 };
+  }
+
+  function toScript(val, map, prefix) {
+    const v = val.trim();
+    if (!v) return '';
+    if ([...v].every(ch => ch in map)) return [...v].map(ch => map[ch]).join('');
+    return prefix + (/^[A-Za-z0-9.]+$/.test(v) ? v : `(${v})`);
+  }
+
+  function wrapParen(x) {
+    const t = x.trim();
+    return /^(\d+(?:\.\d+)?|[A-Za-z\u0391-\u03C9][\u2070-\u209F\u00B2\u00B3\u00B9]*)$/.test(t) ? t : `(${t})`;
+  }
+
+  function latexToPlain(raw) {
+    const s = (raw || '')
+      .replace(/\\\{/g, '⦃').replace(/\\\}/g, '⦄')
+      .replace(/\\\\\[\d+(?:\.\d+)?(?:pt|em|ex|mm)\]/g, '\\\\')
+      .replace(/\\q?quad(?![a-zA-Z])/g, '   ')
+      .replace(/\\(left|right|big|Big|bigg|Bigg|displaystyle|textstyle|limits|nolimits)(?![a-zA-Z])/g, '')
+      .replace(/\\begin\{(pmatrix|bmatrix|vmatrix|Bmatrix|matrix|cases|aligned|align\*?|gather\*?|split|equation\*?|array)\}(?:\{[^}]*\})?/g, (_, env) => {
+        if (env === 'cases') return '⦃ ';
+        if (/matrix/.test(env)) return '[ ';
+        return '';
+      })
+      .replace(/\\end\{(pmatrix|bmatrix|vmatrix|Bmatrix|matrix|cases|aligned|align\*?|gather\*?|split|equation\*?|array)\}/g, (_, env) =>
+        /matrix/.test(env) ? ' ]' : '');
+
+    let res = '';
+    let i = 0;
+    while (i < s.length) {
+      const ch = s[i];
+      if (ch === '\\') {
+        const m = s.slice(i).match(/^\\([a-zA-Z]+)/);
+        if (m) {
+          const cmd = m[1];
+          const next = i + m[0].length;
+          if (cmd === 'frac' || cmd === 'dfrac' || cmd === 'tfrac') {
+            const a = readArg(s, next);
+            const b = a ? readArg(s, a.next) : null;
+            if (a && b) { res += `${wrapParen(latexToPlain(a.content))}/${wrapParen(latexToPlain(b.content))}`; i = b.next; continue; }
+          }
+          if (cmd === 'binom' || cmd === 'dbinom') {
+            const a = readArg(s, next);
+            const b = a ? readArg(s, a.next) : null;
+            if (a && b) { res += `C(${latexToPlain(a.content)}, ${latexToPlain(b.content)})`; i = b.next; continue; }
+          }
+          if (cmd === 'sqrt') {
+            let cur = next, idx = '';
+            while (cur < s.length && /\s/.test(s[cur])) cur++;
+            if (s[cur] === '[') {
+              const end = s.indexOf(']', cur);
+              if (end > cur) { idx = s.slice(cur + 1, end).trim(); cur = end + 1; }
+            }
+            const a = readArg(s, cur);
+            if (a) {
+              res += (idx === '3' ? '∛' : idx === '4' ? '∜' : idx ? `${toScript(idx, SUP, '^')}√` : '√') + wrapParen(latexToPlain(a.content));
+              i = a.next; continue;
+            }
+          }
+          if (cmd === 'boxed') {
+            const a = readArg(s, next);
+            if (a) { res += `[ ${latexToPlain(a.content).trim()} ]`; i = a.next; continue; }
+          }
+          if (/^(text|textrm|textbf|textit|mathrm|mathbf|mathbb|mathcal|mathsf|operatorname)$/.test(cmd)) {
+            const a = readArg(s, next);
+            if (a) { res += latexToPlain(a.content); i = a.next; continue; }
+          }
+          if (cmd in SYM) { res += SYM[cmd]; i = next; continue; }
+          res += cmd; i = next; continue;
+        }
+        if (s[i + 1] === '\\') { res += '\n'; i += 2; continue; }
+        if (',;:! '.includes(s[i + 1])) { res += ' '; i += 2; continue; }
+        if ('%$#&_'.includes(s[i + 1])) { res += s[i + 1]; i += 2; continue; }
+        i++; continue;
+      }
+      if (ch === '^' || ch === '_') {
+        const a = readArg(s, i + 1);
+        if (a) { res += toScript(latexToPlain(a.content), ch === '^' ? SUP : SUB, ch); i = a.next; continue; }
+      }
+      if (ch === '&') { res += '  '; i++; continue; }
+      if (ch === '{' || ch === '}') { i++; continue; }
+      res += ch; i++;
+    }
+    return res.replace(/⦃/g, '{').replace(/⦄/g, '}').replace(/[ \t]{3,}/g, '  ').replace(/\n[ \t]+/g, '\n').trim();
+  }
+
+  function buildPlainDocument(src) {
+    const { s, math } = extractParts(src);
+    let text = s.replace(/@@M(\d+)@@/g, (_, i) => math[+i] ? latexToPlain(math[+i].tex) : '');
+    text = text.replace(/((?:^\|.*\|\s*\n?)+)/gm, block => {
+      const rows = block.trim().split('\n')
+        .filter(r => !/^\|[\s:|-]+\|$/.test(r.trim()))
+        .map(r => r.trim().replace(/^\||\|$/g, '').split('|').map(c => c.trim()));
+      if (!rows.length) return block;
+      const cols = Math.max(...rows.map(r => r.length));
+      const widths = Array.from({ length: cols }, (_, ci) => Math.max(...rows.map(r => (r[ci] || '').length)));
+      return rows.map((r, ri) => {
+        const line = r.map((c, ci) => (c || '').padEnd(widths[ci])).join(' | ');
+        return ri === 0 ? line + '\n' + widths.map(w => '─'.repeat(w)).join('─┼─') : line;
+      }).join('\n') + '\n\n';
+    });
+    return text
+      .replace(/!\[([^\]]*)\]\([^)]*\)/g, (_, alt) => `[Figure: ${alt || 'image'}]`)
+      .replace(/^#{1,6}\s+(.*)$/gm, '$1')
+      .replace(/\*\*([^*]+)\*\*/g, '$1')
+      .replace(/\*([^*\n]+)\*/g, '$1')
+      .replace(/^>\s?/gm, '  │ ')
+      .replace(/^---+$/gm, '────────────────────────')
+      .replace(/\n{3,}/g, '\n\n')
+      .trim();
+  }
+
+  /* Minimal offline Markdown fallback (used only if Marked fails to load) */
+  function fallbackMarkdown(mdText) {
+    const lines = mdText.replace(/\r\n/g, '\n').split('\n');
+    let html = '', inUl = false, inOl = false, inCode = false, codeBuf = [];
+    const closeLists = () => {
+      if (inUl) { html += '</ul>'; inUl = false; }
+      if (inOl) { html += '</ol>'; inOl = false; }
+    };
+    const inline = t => escHtml(t)
+      .replace(/`([^`]+)`/g, '<code>$1</code>')
+      .replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>')
+      .replace(/\*([^*\n]+)\*/g, '<em>$1</em>')
+      .replace(/!\[([^\]]*)\]\(([^)]+)\)/g, '<img alt="$1" src="$2">');
+
+    for (let i = 0; i < lines.length; i++) {
+      const l = lines[i];
+      if (/^```/.test(l)) {
+        if (inCode) { html += '<pre><code>' + escHtml(codeBuf.join('\n')) + '</code></pre>'; codeBuf = []; inCode = false; }
+        else { closeLists(); inCode = true; }
+        continue;
+      }
+      if (inCode) { codeBuf.push(l); continue; }
+      if (!l.trim()) { closeLists(); continue; }
+      const h = l.match(/^(#{1,6})\s+(.*)$/);
+      if (h) { closeLists(); html += `<h${h[1].length}>${inline(h[2])}</h${h[1].length}>`; continue; }
+      if (/^---+$/.test(l.trim())) { closeLists(); html += '<hr>'; continue; }
+      if (/^>\s?/.test(l)) { closeLists(); html += `<blockquote>${inline(l.replace(/^>\s?/, ''))}</blockquote>`; continue; }
+      if (/^\|.*\|$/.test(l.trim()) && i + 1 < lines.length && /^\|[\s:|-]+\|/.test(lines[i + 1].trim())) {
+        closeLists();
+        const splitRow = r => r.trim().slice(1, -1).split('|').map(c => inline(c.trim()));
+        const head = splitRow(l);
+        i += 2;
+        const rows = [];
+        while (i < lines.length && /^\|.*\|$/.test(lines[i].trim())) rows.push(splitRow(lines[i++]));
+        i--;
+        html += '<table><thead><tr>' + head.map(c => `<th>${c}</th>`).join('') + '</tr></thead><tbody>' +
+          rows.map(r => '<tr>' + r.map(c => `<td>${c}</td>`).join('') + '</tr>').join('') + '</tbody></table>';
+        continue;
+      }
+      if (/^[-*]\s+/.test(l)) {
+        if (inOl) { html += '</ol>'; inOl = false; }
+        if (!inUl) { html += '<ul>'; inUl = true; }
+        html += `<li>${inline(l.replace(/^[-*]\s+/, ''))}</li>`;
+        continue;
+      }
+      if (/^\d+\.\s+/.test(l)) {
+        if (inUl) { html += '</ul>'; inUl = false; }
+        if (!inOl) { html += '<ol>'; inOl = true; }
+        html += `<li>${inline(l.replace(/^\d+\.\s+/, ''))}</li>`;
+        continue;
+      }
+      closeLists();
+      html += `<p>${inline(l)}</p>`;
+    }
+    closeLists();
+    return html;
+  }
+
+  /* 8. MATH RENDERER (LRU-cached MathJax SVG, ZERO duplication)
+     ------------------------------------------------------------------------ */
+  function ensureMathJaxStyles() {
+    if (store.render.svgStyleInjected) return;
+    if (window.MathJax?.svgStylesheet && !$('mjx-style')) {
+      const st = window.MathJax.svgStylesheet();
+      st.id = 'mjx-style';
+      document.head.append(st);
+      store.render.svgStyleInjected = true;
+    }
+  }
+
+  function updateMathStatus(status, label) {
+    store.render.mathStatus = status;
+    dom.mathStatusBtn.textContent = label;
+    dom.mathStatusBtn.classList.toggle('is-error', status === 'error');
+  }
+
+  function fallbackMathHtml(item) {
+    const readable = escHtml(latexToPlain(item.tex));
+    return item.d
+      ? `<span class="math-block${item.boxed ? ' is-boxed' : ''}"><span class="fallback-math">${readable}</span></span>`
+      : `<span class="fallback-math inline">${readable}</span>`;
+  }
+
+  async function renderMathItem(item) {
+    // Safety net: fix any single-backslash \[4pt] / \[0.5em] spacing breaks inside math environments
+    let tex = item.tex.replace(
+      /(?<!\\)\\\[\s*(-?\d+(?:\.\d+)?\s*(?:pt|em|ex|mm|cm|in|pc|bp|dd|cc|sp|px))\s*\]/gi,
+      '\\\\[$1]'
+    );
+    let useBox = false;
+    if (item.d && /^\\boxed\s*\{[\s\S]*\}$/.test(tex)) {
+      const inner = readBraced(tex, tex.indexOf('{'));
+      if (inner && inner.next === tex.length) {
+        tex = inner.content.trim();
+        useBox = true;
+      }
+    }
+    const cacheKey = `${item.d ? 'D' : 'I'}:${useBox ? 'B' : 'N'}:${tex}`;
+    const cached = cacheGet(cacheKey);
+    if (cached !== undefined) return cached;
+
+    if (!window.MathJax?.tex2svgPromise) {
+      return fallbackMathHtml(item);
+    }
+
+    try {
+      const node = await window.MathJax.tex2svgPromise(tex, { display: item.d });
+      // Strictly strip assistive MathML & links so equations NEVER duplicate
+      node.querySelectorAll('mjx-assistive-mml').forEach(el => el.remove());
+      node.querySelectorAll('a').forEach(a => {
+        a.removeAttribute('href');
+        a.removeAttribute('xlink:href');
+      });
+      const svg = node.querySelector('svg');
+      if (svg) {
+        svg.setAttribute('role', 'img');
+        svg.setAttribute('aria-label', latexToPlain(tex));
+      }
+      const html = item.d
+        ? `<span class="math-block${useBox ? ' is-boxed' : ''}">${node.outerHTML}</span>`
+        : node.outerHTML;
+      cacheSet(cacheKey, html);
+      return html;
+    } catch {
+      return fallbackMathHtml(item);
+    }
+  }
+
+  /* 9. DOCUMENT COMPOSER (book boxes, tables, figures, empty state)
+     ------------------------------------------------------------------------ */
+  const BOX_RULES = [
+    { re: /^(definition)\s*[:.]\s*/i, kind: 'definition' },
+    { re: /^(theorem|lemma|corollary|proposition|key result|important)\s*[:.]\s*/i, kind: 'theorem' },
+    { re: /^(worked example|example)\s*[:.]\s*/i, kind: 'example' },
+    { re: /^(note|remark)\s*[:.]\s*/i, kind: 'note' }
+  ];
+
+  function composeBook(container) {
+    // 1. Convert textbook label paragraphs into restrained .book-box elements
+    [...container.querySelectorAll('p')].forEach(p => {
+      if (p.closest('.book-box, blockquote, td, th')) return;
+      const first = p.firstElementChild;
+      if (!first || first.tagName !== 'STRONG') return;
+      // Ensure the strong element is at the start of the paragraph
+      const leadText = p.firstChild === first ? first.textContent.trim() : '';
+      if (!leadText) return;
+      const rule = BOX_RULES.find(r => r.re.test(leadText));
+      if (!rule) return;
+
+      const labelText = leadText.replace(/\s*[:.]\s*$/, '');
+      const box = document.createElement('div');
+      box.className = `book-box kind-${rule.kind}`;
+      const badge = document.createElement('span');
+      badge.className = 'book-box-label';
+      badge.textContent = labelText + ':';
+      first.replaceWith(badge);
+      p.parentNode.insertBefore(box, p);
+      box.appendChild(p);
+      p.style.margin = '0';
+    });
+
+    // 2. Wrap tables for clean overflow & header grouping
+    container.querySelectorAll('table').forEach(tbl => {
+      if (tbl.parentElement?.classList.contains('paper-table-wrap')) return;
+      const wrap = document.createElement('div');
+      wrap.className = 'paper-table-wrap';
+      tbl.parentNode.insertBefore(wrap, tbl);
+      wrap.appendChild(tbl);
+    });
+
+    // 3. Label code blocks if language class present
+    container.querySelectorAll('pre > code').forEach(code => {
+      const m = (code.className || '').match(/language-([\w-]+)/);
+      if (m && !code.parentElement.querySelector('.code-lang')) {
+        const lang = document.createElement('span');
+        lang.className = 'code-lang';
+        lang.textContent = m[1];
+        code.parentElement.insertBefore(lang, code);
+      }
+    });
+
+    // 4. Resolve attached images & wrap with semantic <figure>/<figcaption>
+    container.querySelectorAll('img').forEach(img => {
+      const srcAttr = img.getAttribute('src') || '';
+      const alt = img.getAttribute('alt') || '';
+      const idMatch = srcAttr.match(/^#(img_[a-zA-Z0-9_]+)$/);
+      if (idMatch) {
+        const asset = store.assets.map.get(idMatch[1]);
+        if (asset) {
+          img.src = asset.dataUrl;
+          img.alt = alt || asset.name;
+        } else {
+          const miss = document.createElement('span');
+          miss.className = 'img-missing';
+          miss.textContent = `[Missing image: ${alt || idMatch[1]}]`;
+          img.replaceWith(miss);
+          return;
+        }
+      } else if (!srcAttr.startsWith('data:image/') && !srcAttr.startsWith('http://') && !srcAttr.startsWith('https://')) {
+        const miss = document.createElement('span');
+        miss.className = 'img-missing';
+        miss.textContent = `[Image unavailable offline: ${alt || 'figure'}]`;
+        img.replaceWith(miss);
+        return;
+      }
+
+      if (img.parentElement?.tagName === 'P' && img.parentElement.childNodes.length === 1) {
+        const fig = document.createElement('figure');
+        fig.className = 'doc-figure';
+        const p = img.parentElement;
+        p.replaceWith(fig);
+        fig.appendChild(img);
+        if (alt && alt !== 'image' && alt !== 'figure' && alt !== 'graph') {
+          const cap = document.createElement('figcaption');
+          cap.textContent = alt;
+          fig.appendChild(cap);
+        }
+      }
+    });
+
+    // 5. Render optional document banner title if entered and not already matching first H1
+    const title = store.editor.title.trim();
+    if (title) {
+      const firstH1 = container.firstElementChild?.tagName === 'H1' ? container.firstElementChild : null;
+      const sameTitle = firstH1 && firstH1.textContent.trim().toLowerCase() === title.toLowerCase();
+      if (!sameTitle) {
+        const banner = document.createElement('div');
+        banner.className = 'doc-banner-title';
+        banner.textContent = title;
+        container.prepend(banner);
+      }
+    }
+  }
+
+  /* 10. PREVIEW PIPELINE (generation-guarded, instant CSS-only updates)
+     ------------------------------------------------------------------------ */
+  function getPageSpec() {
+    const base = CONFIG.pageSizes[store.settings.pageSize] || CONFIG.pageSizes.A4;
+    const isLand = store.settings.orientation === 'landscape';
+    return {
+      name: store.settings.pageSize,
+      orientation: store.settings.orientation,
+      mm: isLand ? [base.mm[1], base.mm[0]] : [base.mm[0], base.mm[1]],
+      px: isLand ? [base.px[1], base.px[0]] : [base.px[0], base.px[1]]
+    };
+  }
+
+  function applyDocumentAppearance() {
+    const spec = getPageSpec();
+    dom.out.className = `paper ${store.settings.theme}${store.settings.viewMode === 'plain' ? ' plain-mode' : ''}`;
+    dom.out.style.setProperty('--paper-w', `${spec.px[0]}px`);
+    dom.out.style.setProperty('--paper-min-h', `${Math.min(spec.px[1], 1123)}px`);
+    dom.out.style.setProperty('--paper-fs', `${store.settings.fontSize}px`);
+    document.querySelector('.paper-meta-strip')?.style.setProperty('--paper-w', `${spec.px[0]}px`);
+
+    const themeLabel = CONFIG.themeLabels[store.settings.theme] || 'Classic';
+    const orientLabel = spec.orientation === 'landscape' ? 'Landscape' : 'Portrait';
+    dom.paperSpecLabel.textContent = `${themeLabel} · ${spec.name} ${orientLabel} · ${store.settings.fontSize} px`;
+
+    // Sync controls
+    dom.themeSelect.value = store.settings.theme;
+    dom.fsMenuBtn.textContent = String(store.settings.fontSize);
+    dom.fsSlider.value = String(store.settings.fontSize);
+    dom.fsPopoverVal.textContent = `${store.settings.fontSize} px`;
+    dom.fsDec.disabled = store.settings.fontSize <= CONFIG.fontMin;
+    dom.fsInc.disabled = store.settings.fontSize >= CONFIG.fontMax;
+    dom.pageSize.value = store.settings.pageSize;
+    document.querySelectorAll('[data-orient]').forEach(btn =>
+      btn.setAttribute('aria-pressed', String(btn.dataset.orient === store.settings.orientation)));
+    document.querySelectorAll('[data-view-mode]').forEach(btn =>
+      btn.setAttribute('aria-pressed', String(btn.dataset.viewMode === store.settings.viewMode)));
+
+    // Print page background CSS var
+    const bgMap = { 'classic': '#F8F4EA', 'dark-classic': '#000000', 'essential': '#FFFFFF' };
+    document.documentElement.style.setProperty('--print-page-bg', bgMap[store.settings.theme] || '#FFFFFF');
+
+    requestAnimationFrame(updatePageEstimate);
+  }
+
+  function updateStats(src, mathCount, tableCount) {
+    const trimmed = src.trim();
+    const words = trimmed ? trimmed.split(/\s+/).length : 0;
+    const chars = src.length;
+    store.render.mathCount = mathCount;
+    store.render.tableCount = tableCount;
+    dom.statLine.innerHTML =
+      `<strong>${words.toLocaleString()}</strong> word${words === 1 ? '' : 's'} · ` +
+      `<strong>${chars.toLocaleString()}</strong> char${chars === 1 ? '' : 's'} · ` +
+      `<strong>${mathCount}</strong> eq`;
+  }
+
+  function updatePageEstimate() {
+    const spec = getPageSpec();
+    const usableH = spec.px[1] - 96;
+    const pages = Math.max(1, Math.ceil(dom.out.scrollHeight / Math.max(1, usableH)));
+    store.render.estPages = pages;
+    dom.paperPagesLabel.textContent = `~${pages} page${pages === 1 ? '' : 's'}`;
+  }
+
+  function renderEmptyState() {
+    const empty = document.createElement('div');
+    empty.className = 'paper-empty';
+    empty.innerHTML = `
+      <h2>Your thoughts, composed.</h2>
+      <p>Paste a conversation to begin. Equations, tables and images will appear here.</p>
+      <button type="button" class="empty-sample-btn" id="empty-sample-btn">Load sample document</button>`;
+    dom.out.replaceChildren(empty);
+    empty.querySelector('#empty-sample-btn')?.addEventListener('click', loadSampleDocument);
+    dom.paperPagesLabel.textContent = 'Empty';
+  }
+
+  async function renderDocument() {
+    const seq = ++store.render.seq;
+    const src = store.editor.source;
+    applyDocumentAppearance();
+
+    if (!src.trim()) {
+      updateStats('', 0, 0);
+      renderEmptyState();
+      return;
+    }
+
+    const { s, math } = extractParts(src);
+    const tables = (src.match(/^\|[\s:|-]+\|$/gm) || []).length;
+    updateStats(src, math.length, tables);
+
+    if (store.settings.viewMode === 'plain') {
+      const plainText = buildPlainDocument(src);
+      const badge = document.createElement('div');
+      badge.className = 'plain-badge';
+      badge.textContent = 'Plain Text View';
+      const nodes = [badge];
+      if (store.editor.title.trim()) {
+        const t = document.createElement('div');
+        t.className = 'doc-banner-title';
+        t.textContent = store.editor.title.trim();
+        nodes.push(t);
+      }
+      const blocks = plainText.split(/\n{2,}/);
+      let prose = [];
+      const flush = () => {
+        if (!prose.length) return;
+        const pre = document.createElement('pre');
+        pre.className = 'plain-doc';
+        pre.textContent = prose.join('\n\n');
+        nodes.push(pre);
+        prose = [];
+      };
+      blocks.forEach(b => {
+        if (/─┼─/.test(b)) {
+          flush();
+          const tbl = document.createElement('pre');
+          tbl.className = 'plain-table';
+          tbl.textContent = b;
+          nodes.push(tbl);
+        } else prose.push(b);
+      });
+      flush();
+      requestAnimationFrame(() => {
+        if (seq !== store.render.seq) return;
+        dom.out.replaceChildren(...nodes);
+        updatePageEstimate();
+      });
+      return;
+    }
+
+    // Markdown parse + sanitize
+    const parsedHtml = window.marked?.parse
+      ? window.marked.parse(s, { breaks: true, gfm: true })
+      : fallbackMarkdown(s);
+
+    const safeHtml = window.DOMPurify?.sanitize
+      ? window.DOMPurify.sanitize(parsedHtml, {
+          FORBID_TAGS: ['style', 'form', 'input', 'button', 'script', 'iframe', 'object', 'embed'],
+          FORBID_ATTR: ['style', 'onerror', 'onload', 'onclick', 'onmouseover']
+        })
+      : parsedHtml;
+
+    // Render all equations (LRU cached)
+    if (window.MathJax?.startup?.promise) {
+      try {
+        await window.MathJax.startup.promise;
+        ensureMathJaxStyles();
+        updateMathStatus('ready', 'Math ready');
+      } catch {
+        updateMathStatus('error', 'Math unavailable · Retry');
+      }
+    }
+
+    const renderedMath = await Promise.all(math.map(item => renderMathItem(item)));
+    if (seq !== store.render.seq) return;
+
+    const finalHtml = safeHtml.replace(/@@M(\d+)@@/g, (_, idx) => renderedMath[+idx] || '');
+    const holder = document.createElement('div');
+    holder.innerHTML = finalHtml;
+    composeBook(holder);
+
+    requestAnimationFrame(() => {
+      if (seq !== store.render.seq) return;
+      dom.out.replaceChildren(...holder.childNodes);
+      updatePageEstimate();
+    });
+  }
+
+  let renderTimer;
+  function scheduleRender() {
+    clearTimeout(renderTimer);
+    renderTimer = setTimeout(renderDocument, CONFIG.renderDebounceMs);
+  }
+
+  /* 11. EXPORT ENGINE (Vector CDP PDF + Paginated Client PDF + PNG/JPEG + Print)
+     ------------------------------------------------------------------------ */
+  function safeFilename(ext) {
+    const raw = store.editor.title.trim() || 'plainform-document';
+    const clean = raw
+      .replace(/[<>:"/\\|?*\x00-\x1F]/g, '')
+      .replace(/\s+/g, '-')
+      .replace(/-+/g, '-')
+      .replace(/^-|-$/g, '')
+      .slice(0, 96) || 'plainform-document';
+    return `${clean}.${ext}`;
+  }
+
+  function downloadBlob(blob, filename) {
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = filename;
+    document.body.append(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 5000);
+  }
+
+  async function validatePdfBlob(blob) {
+    if (!blob || blob.size < 100) return false;
+    const head = new Uint8Array(await blob.slice(0, 5).arrayBuffer());
+    return String.fromCharCode(...head) === '%PDF-';
+  }
+
+  function setExportPhase(phase, buttonLabel = null) {
+    store.exportState.phase = phase;
+    const busy = ['preparing', 'rendering', 'building', 'downloading'].includes(phase);
+    dom.pdfBtn.disabled = busy;
+    const labelSpan = dom.pdfBtn.querySelector('span');
+    if (labelSpan) labelSpan.textContent = buttonLabel || 'PDF';
+  }
+
+  async function probeVectorServer() {
+    if (location.protocol === 'file:') return;
+    try {
+      const res = await fetch('/api/health', { cache: 'no-store' });
+      if (!res.ok) return;
+      const data = await res.json();
+      if (data?.ok && data?.vectorPdf) {
+        store.exportState.vectorAvailable = true;
+        store.exportState.browserName = data.browser || 'Chromium';
+        dom.pdfEnginePill.textContent = 'Vector PDF';
+        dom.pdfEnginePill.classList.add('is-vector');
+        dom.pdfEnginePill.title = `Native vector PDF engine active (${store.exportState.browserName})`;
+      }
+    } catch {}
+  }
+
+  /* Build self-contained HTML for Vector CDP PDF rendering */
+  function buildVectorExportHtml() {
+    const spec = getPageSpec();
+    const theme = store.settings.theme;
+    const palettes = {
+      'classic': { bg: '#F8F4EA', ink: '#24211C' },
+      'dark-classic': { bg: '#000000', ink: '#F2F2F2' },
+      'essential': { bg: '#FFFFFF', ink: '#111111' }
+    };
+    const pal = palettes[theme] || palettes.classic;
+    const stylesText = [...document.querySelectorAll('style')].map(s => s.textContent).join('\n');
+    const styleHref = new URL('styles.css', location.href).href;
+
+    const clone = dom.out.cloneNode(true);
+    clone.removeAttribute('id');
+    clone.querySelectorAll('mjx-assistive-mml').forEach(el => el.remove());
+
+    return {
+      bg: pal.bg,
+      ink: pal.ink,
+      html: `<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&family=Literata:ital,opsz,wght@0,7..72,400;0,7..72,600;0,7..72,700;1,7..72,400&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="${styleHref}">
+<style>
+${stylesText}
+@page {
+  size: ${spec.mm[0]}mm ${spec.mm[1]}mm;
+  margin: 13.2mm 12.2mm 14.8mm 12.2mm;
+  background: ${pal.bg};
+}
+html, body {
+  background: ${pal.bg} !important;
+  color: ${pal.ink} !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  min-height: 0 !important;
+  -webkit-print-color-adjust: exact !important;
+  print-color-adjust: exact !important;
+}
+.paper {
+  max-width: none !important;
+  width: 100% !important;
+  min-height: 0 !important;
+  padding: 0 !important;
+  margin: 0 !important;
+  box-shadow: none !important;
+  border-radius: 0 !important;
+  font-size: ${store.settings.fontSize}px !important;
+}
+.paper h1, .paper h2, .paper h3, .paper h4 { break-after: avoid; page-break-after: avoid; }
+.paper .math-block, .paper .book-box, .paper blockquote, .paper pre, .paper tr, .paper figure {
+  break-inside: avoid;
+  page-break-inside: avoid;
+}
+.paper thead { display: table-header-group; }
+</style>
+</head>
+<body class="export-body">
+${clone.outerHTML}
+</body>
+</html>`
+    };
+  }
+
+  /* CRITICAL FIX for html2canvas equation duplication:
+     Convert every MathJax <mjx-container> SVG into a crisp, explicit-pixel,
+     single-layer high-DPI PNG <img> with explicit hex fill/stroke colors.
+     This completely eliminates the double/ghosted math bug in client PDFs. */
+  async function rasterizeMathSvgsForClone(container, colorHex) {
+    const containers = [...container.querySelectorAll('mjx-container')];
+    for (const mjx of containers) {
+      // Always strip hidden MathML accessibility layer before raster capture
+      mjx.querySelectorAll('mjx-assistive-mml').forEach(el => el.remove());
+      const svg = mjx.querySelector('svg');
+      if (!svg) continue;
+
+      const rect = svg.getBoundingClientRect();
+      const widthPx = Math.max(4, Math.ceil(rect.width || 20));
+      const heightPx = Math.max(4, Math.ceil(rect.height || 16));
+      const isDisplay = mjx.getAttribute('display') === 'true';
+
+      const svgClone = svg.cloneNode(true);
+      svgClone.setAttribute('xmlns', 'http://www.w3.org/2000/svg');
+      svgClone.setAttribute('width', String(widthPx));
+      svgClone.setAttribute('height', String(heightPx));
+      svgClone.style.color = colorHex;
+      svgClone.style.fill = colorHex;
+      svgClone.style.stroke = 'none';
+      svgClone.style.verticalAlign = 'middle';
+
+      // Replace all currentColor references explicitly
+      svgClone.querySelectorAll('[fill="currentColor"]').forEach(el => el.setAttribute('fill', colorHex));
+      svgClone.querySelectorAll('[stroke="currentColor"]').forEach(el => el.setAttribute('stroke', colorHex));
+      svgClone.querySelectorAll('g[stroke="currentColor"]').forEach(el => el.setAttribute('stroke', colorHex));
+      const rawXml = new XMLSerializer().serializeToString(svgClone).replace(/currentColor/g, colorHex);
+
+      const dpr = 3.5;
+      const img = await new Promise(resolve => {
+        const image = new Image();
+        image.onload = () => {
+          const canvas = document.createElement('canvas');
+          canvas.width = Math.ceil(widthPx * dpr);
+          canvas.height = Math.ceil(heightPx * dpr);
+          const ctx = canvas.getContext('2d');
+          ctx.drawImage(image, 0, 0, canvas.width, canvas.height);
+          const outImg = document.createElement('img');
+          outImg.src = canvas.toDataURL('image/png');
+          outImg.alt = svg.getAttribute('aria-label') || 'equation';
+          outImg.className = isDisplay ? 'mjx-raster-display' : 'mjx-raster-inline';
+          outImg.style.cssText = isDisplay
+            ? `display:block;margin:0 auto;border:0;border-radius:0;width:${widthPx}px;height:${heightPx}px;max-width:100%;object-fit:contain;`
+            : `display:inline-block;vertical-align:-0.2em;border:0;border-radius:0;margin:0 1px;width:${widthPx}px;height:${heightPx}px;`;
+          resolve(outImg);
+        };
+        image.onerror = () => resolve(null);
+        image.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(rawXml);
+      });
+
+      if (img) mjx.replaceWith(img);
+    }
+  }
+
+  /* Smart Client-Side DOM Pagination Engine (real live-measured pages,
+     zero orphan headings, intact equations/boxes/rows, repeated table <thead>) */
+  function buildPaginatedSheets(sourceClone, spec, bg, ink, sandbox) {
+    const [pageW, pageH] = spec.px;
+    const padX = Math.round(pageW * 0.062);
+    const padY = Math.round(pageH * 0.044);
+    const footerH = 26;
+    const maxBodyH = pageH - padY * 2 - footerH;
+    const contentW = pageW - padX * 2;
+
+    const createSheet = () => {
+      const sheet = document.createElement('div');
+      sheet.className = `paper ${store.settings.theme} pdf-page-sheet`;
+      sheet.style.cssText = `
+        width:${pageW}px;height:${pageH}px;min-height:${pageH}px;max-width:${pageW}px;
+        padding:${padY}px ${padX}px ${Math.max(12, padY - 6)}px ${padX}px;
+        background:${bg};color:${ink};font-size:${store.settings.fontSize}px;
+      `;
+      const body = document.createElement('div');
+      body.className = 'pdf-page-content';
+      body.style.width = `${contentW}px`;
+      sheet.append(body);
+      // CRITICAL: mount in live sandbox BEFORE measuring scrollHeight!
+      if (sandbox) sandbox.append(sheet);
+      return { sheet, body };
+    };
+
+    const sheets = [];
+    let current = createSheet();
+    sheets.push(current);
+
+    const overflowed = () => current.body.getBoundingClientRect().height > maxBodyH + 1;
+    const newPage = () => {
+      current = createSheet();
+      sheets.push(current);
+    };
+
+    // Scale down any oversized wide equation, table or image so nothing ever clips
+    sourceClone.querySelectorAll('.math-block, pre, figure.doc-figure').forEach(el => {
+      el.style.overflow = 'visible';
+    });
+
+    const blocks = [...sourceClone.childNodes].filter(n =>
+      n.nodeType === 1 || (n.nodeType === 3 && n.textContent.trim()));
+
+    const isHeading = el => el?.nodeType === 1 && /^H[1-4]$/.test(el.tagName);
+
+    for (let idx = 0; idx < blocks.length; idx++) {
+      const node = blocks[idx];
+
+      // Handle table splitting with repeated <thead>
+      if (node.nodeType === 1 && node.classList.contains('paper-table-wrap')) {
+        const tbl = node.querySelector('table');
+        const rows = tbl ? [...tbl.querySelectorAll('tbody tr')] : [];
+        if (tbl && rows.length > 0) {
+          current.body.append(node);
+          if (!overflowed()) continue;
+          node.remove();
+
+          const thead = tbl.querySelector('thead');
+          const makePartTable = () => {
+            const w = document.createElement('div');
+            w.className = 'paper-table-wrap';
+            const t = document.createElement('table');
+            if (thead) t.append(thead.cloneNode(true));
+            const tb = document.createElement('tbody');
+            t.append(tb);
+            w.append(t);
+            return { wrap: w, tbody: tb };
+          };
+
+          let part = makePartTable();
+          current.body.append(part.wrap);
+
+          for (const row of rows) {
+            part.tbody.append(row);
+            if (overflowed()) {
+              row.remove();
+              if (part.tbody.children.length === 0) {
+                part.wrap.remove();
+                if (current.body.children.length > 0) newPage();
+                part = makePartTable();
+                current.body.append(part.wrap);
+                part.tbody.append(row);
+              } else {
+                newPage();
+                part = makePartTable();
+                current.body.append(part.wrap);
+                part.tbody.append(row);
+              }
+            }
+          }
+          continue;
+        }
+      }
+
+      // Handle list splitting by <li>
+      if (node.nodeType === 1 && (node.tagName === 'UL' || node.tagName === 'OL')) {
+        current.body.append(node);
+        if (!overflowed()) continue;
+        node.remove();
+
+        const items = [...node.children];
+        let startNum = Number(node.getAttribute('start') || 1);
+        const makeList = () => {
+          const l = document.createElement(node.tagName);
+          if (node.tagName === 'OL') l.setAttribute('start', String(startNum));
+          return l;
+        };
+        let listEl = makeList();
+        current.body.append(listEl);
+
+        for (const li of items) {
+          listEl.append(li);
+          if (overflowed()) {
+            li.remove();
+            if (listEl.children.length === 0) {
+              listEl.remove();
+              if (current.body.children.length > 0) newPage();
+              listEl = makeList();
+              current.body.append(listEl);
+              listEl.append(li);
+            } else {
+              newPage();
+              listEl = makeList();
+              current.body.append(listEl);
+              listEl.append(li);
+            }
+          }
+          startNum++;
+        }
+        continue;
+      }
+
+      // Standard block + orphan heading guard
+      current.body.append(node);
+      if (overflowed() && current.body.children.length > 1) {
+        node.remove();
+        newPage();
+        current.body.append(node);
+        continue;
+      }
+
+      // Keep heading glued with its next block!
+      if (isHeading(node) && idx + 1 < blocks.length) {
+        const peek = blocks[idx + 1].cloneNode(true);
+        current.body.append(peek);
+        const wouldOrphan = overflowed();
+        peek.remove();
+        if (wouldOrphan && current.body.children.length > 1) {
+          node.remove();
+          newPage();
+          current.body.append(node);
+        }
+      }
+    }
+
+    // Add subtle theme-matched page footers
+    const total = sheets.length;
+    const footerTitle = store.editor.title.trim();
+    sheets.forEach(({ sheet }, i) => {
+      const foot = document.createElement('div');
+      foot.className = 'pdf-page-footer';
+      const left = document.createElement('span');
+      left.textContent = footerTitle;
+      left.style.cssText = 'overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:75%;';
+      const right = document.createElement('span');
+      right.textContent = `${i + 1} / ${total}`;
+      foot.append(left, right);
+      sheet.append(foot);
+    });
+
+    return sheets.map(s => s.sheet);
+  }
+
+  async function renderClientPaginatedCanvases(scale = 2) {
+    if (!window.html2canvas) {
+      throw new Error('Image capture engine (html2canvas) is not loaded.');
+    }
+    await document.fonts?.ready;
+    const spec = getPageSpec();
+    const [pageW, pageH] = spec.px;
+    const computed = getComputedStyle(dom.out);
+    const bg = computed.backgroundColor;
+    const ink = computed.color;
+    const inkHex = rgbToHex(ink);
+    const bgHex = rgbToHex(bg);
+
+    const sandbox = document.createElement('div');
+    sandbox.style.cssText = `position:fixed;left:-20000px;top:0;width:${pageW}px;pointer-events:none;z-index:-1;background:${bgHex};`;
+    document.body.append(sandbox);
+
+    try {
+      const clone = dom.out.cloneNode(true);
+      clone.removeAttribute('id');
+      clone.style.cssText = `
+        width:${pageW - Math.round(pageW * 0.062) * 2}px;
+        max-width:${pageW - Math.round(pageW * 0.062) * 2}px;
+        min-height:0;padding:0;margin:0;box-shadow:none;border-radius:0;
+        background:${bgHex};color:${inkHex};font-size:${store.settings.fontSize}px;
+      `;
+      sandbox.append(clone);
+
+      // Wait for embedded images
+      await Promise.all([...clone.querySelectorAll('img')].map(img =>
+        img.complete ? Promise.resolve() : new Promise(r => { img.onload = r; img.onerror = r; })));
+
+      // CRITICAL: Pre-rasterize MathJax SVGs cleanly (zero duplication!)
+      await rasterizeMathSvgsForClone(clone, inkHex);
+
+      // Scale down genuinely oversized equations/images cleanly
+      const maxW = pageW - Math.round(pageW * 0.062) * 2 - 4;
+      clone.querySelectorAll('img.mjx-raster-display').forEach(im => {
+        const w = parseFloat(im.style.width) || 0;
+        const h = parseFloat(im.style.height) || 0;
+        if (w > maxW && w > 0) {
+          const r = maxW / w;
+          im.style.width = `${Math.floor(w * r)}px`;
+          im.style.height = `${Math.floor(h * r)}px`;
+        }
+      });
+
+      const sheets = buildPaginatedSheets(clone, spec, bgHex, inkHex, sandbox);
+      clone.remove();
+      // Detach all sheets while capturing one cleanly at a time
+      sheets.forEach(s => s.remove());
+
+      const canvases = [];
+      for (let i = 0; i < sheets.length; i++) {
+        sandbox.append(sheets[i]);
+        await new Promise(r => requestAnimationFrame(r));
+        const canvas = await window.html2canvas(sheets[i], {
+          scale,
+          backgroundColor: bgHex,
+          useCORS: true,
+          logging: false,
+          width: pageW,
+          height: pageH,
+          windowWidth: pageW,
+          windowHeight: pageH
+        });
+        canvases.push(canvas);
+        sheets[i].remove();
+      }
+      return { canvases, spec, bgHex };
+    } finally {
+      sandbox.remove();
+    }
+  }
+
+  function rgbToHex(rgb) {
+    if (!rgb) return '#000000';
+    if (rgb.startsWith('#')) return rgb;
+    const m = rgb.match(/\d+/g);
+    if (!m || m.length < 3) return '#000000';
+    return '#' + m.slice(0, 3).map(v => Number(v).toString(16).padStart(2, '0')).join('');
+  }
+
+  async function exportPDF() {
+    if (store.exportState.phase !== 'idle' && store.exportState.phase !== 'success' && store.exportState.phase !== 'error') {
+      return;
+    }
+    if (!store.editor.source.trim()) {
+      notify('Paste or write some content before exporting a PDF.', { variant: 'error' });
+      return;
+    }
+
+    const filename = safeFilename('pdf');
+    setExportPhase('preparing', 'Preparing…');
+
+    try {
+      // Ensure latest render is committed before export
+      if (renderTimer) {
+        clearTimeout(renderTimer);
+        renderTimer = null;
+        await renderDocument();
+      }
+
+      // Engine A: Native Vector PDF (when served via node server.mjs)
+      if (store.exportState.vectorAvailable) {
+        setExportPhase('building', 'Vector PDF…');
+        const payload = buildVectorExportHtml();
+        const res = await fetch('/api/export-pdf', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            html: payload.html,
+            bg: payload.bg,
+            ink: payload.ink,
+            title: store.editor.title.trim(),
+            pageSize: store.settings.pageSize,
+            landscape: store.settings.orientation === 'landscape',
+            filename
+          })
+        });
+        if (!res.ok) {
+          const errJson = await res.json().catch(() => ({}));
+          throw new Error(errJson.error || `Server returned HTTP ${res.status}`);
+        }
+        const blob = await res.blob();
+        if (!(await validatePdfBlob(blob))) {
+          throw new Error('Vector engine returned an invalid PDF file.');
+        }
+        setExportPhase('downloading', 'Saving…');
+        downloadBlob(blob, filename);
+        setExportPhase('success', 'PDF');
+        notify(`Downloaded vector PDF: ${filename}`, { variant: 'accent' });
+        return;
+      }
+
+      // Engine B: Faithful Paginated Client-Side PDF (standalone / offline)
+      if (!window.jspdf?.jsPDF || !window.html2canvas) {
+        throw new Error('PDF libraries are unavailable. Open via node server.mjs or check vendor/ files.');
+      }
+
+      setExportPhase('rendering', 'Rendering…');
+      const { canvases, spec } = await renderClientPaginatedCanvases(2);
+
+      setExportPhase('building', 'Building…');
+      const orient = spec.mm[0] > spec.mm[1] ? 'l' : 'p';
+      const pdf = new window.jspdf.jsPDF({
+        unit: 'mm',
+        format: [spec.mm[0], spec.mm[1]],
+        orientation: orient,
+        compress: true
+      });
+
+      canvases.forEach((canvas, idx) => {
+        if (idx > 0) pdf.addPage([spec.mm[0], spec.mm[1]], orient);
+        // Lossless PNG preserves sharp math, borders, and pure #000000 dark pages!
+        const dataUrl = canvas.toDataURL('image/png');
+        pdf.addImage(dataUrl, 'PNG', 0, 0, spec.mm[0], spec.mm[1], undefined, 'FAST');
+      });
+
+      const blob = pdf.output('blob');
+      if (!(await validatePdfBlob(blob))) {
+        throw new Error('Generated PDF failed header validation.');
+      }
+
+      setExportPhase('downloading', 'Saving…');
+      downloadBlob(blob, filename);
+      setExportPhase('success', 'PDF');
+      notify(`Downloaded ${filename} (${canvases.length} page${canvases.length === 1 ? '' : 's'})`, { variant: 'accent' });
+    } catch (err) {
+      console.error('[Plainform PDF Export Error]', err);
+      setExportPhase('error', 'PDF');
+      notify(`PDF could not be generated: ${err.message || 'Unknown error'}. Your document is unchanged.`, {
+        variant: 'error',
+        duration: 6000,
+        actionLabel: 'Use Print',
+        onAction: () => window.print()
+      });
+    } finally {
+      setExportPhase('idle', 'PDF');
+    }
+  }
+
+  async function exportImages(format = 'png') {
+    closeAllPopovers();
+    if (!store.editor.source.trim()) {
+      notify('Paste or write some content before exporting images.', { variant: 'error' });
+      return;
+    }
+    const toast = notify(`Rendering ${format.toUpperCase()} pages…`, { duration: 0, id: 'img-exp' });
+    try {
+      if (renderTimer) {
+        clearTimeout(renderTimer);
+        renderTimer = null;
+        await renderDocument();
+      }
+      const { canvases } = await renderClientPaginatedCanvases(2);
+      const baseName = safeFilename('').replace(/\.$/, '');
+      const mime = format === 'jpeg' ? 'image/jpeg' : 'image/png';
+      const ext = format === 'jpeg' ? 'jpg' : 'png';
+
+      for (let i = 0; i < canvases.length; i++) {
+        const blob = await new Promise(res => canvases[i].toBlob(res, mime, format === 'jpeg' ? 0.94 : undefined));
+        if (!blob) throw new Error(`Failed to encode page ${i + 1}`);
+        const num = String(i + 1).padStart(2, '0');
+        downloadBlob(blob, `${baseName}-page-${num}.${ext}`);
+        await new Promise(r => setTimeout(r, 120));
+      }
+      toast.remove();
+      notify(`Downloaded ${canvases.length} ${ext.toUpperCase()} page${canvases.length === 1 ? '' : 's'}.`, { variant: 'accent' });
+    } catch (err) {
+      toast.remove();
+      notify(`Image export failed: ${err.message || 'Unknown error'}`, { variant: 'error' });
+    }
+  }
+
+  /* 12. NOTES MANAGER, EDITOR HISTORY (UNDO/REDO/RESET), ASSETS & ACTIONS
+     ------------------------------------------------------------------------ */
+  const MAX_HISTORY = 120;
+
+  function updateHistoryButtons() {
+    const undoBtn = $('undo-btn');
+    const redoBtn = $('redo-btn');
+    if (undoBtn) undoBtn.disabled = store.editor.historyIndex <= 0;
+    if (redoBtn) redoBtn.disabled = store.editor.historyIndex >= store.editor.history.length - 1;
+  }
+
+  function pushHistory(value) {
+    const h = store.editor.history;
+    if (h[store.editor.historyIndex] === value) {
+      updateHistoryButtons();
+      return;
+    }
+    if (store.editor.historyIndex < h.length - 1) {
+      h.splice(store.editor.historyIndex + 1);
+    }
+    h.push(value);
+    if (h.length > MAX_HISTORY) h.shift();
+    store.editor.historyIndex = h.length - 1;
+    updateHistoryButtons();
+  }
+
+  function resetHistory(value) {
+    store.editor.history = [value];
+    store.editor.historyIndex = 0;
+    updateHistoryButtons();
+  }
+
+  function setEditorSource(value, { recordHistory = true, immediate = false } = {}) {
+    store.editor.source = value;
+    dom.ta.value = value;
+    store.persistence.dirty = true;
+    if (recordHistory) pushHistory(value);
+    if (immediate) renderDocument();
+    else scheduleRender();
+    scheduleDraftSave();
+  }
+
+  function undoEditor() {
+    if (store.editor.historyIndex <= 0) return;
+    store.editor.historyIndex--;
+    const prev = store.editor.history[store.editor.historyIndex];
+    setEditorSource(prev, { recordHistory: false, immediate: true });
+    updateHistoryButtons();
+    dom.ta.focus();
+  }
+
+  function redoEditor() {
+    if (store.editor.historyIndex >= store.editor.history.length - 1) return;
+    store.editor.historyIndex++;
+    const next = store.editor.history[store.editor.historyIndex];
+    setEditorSource(next, { recordHistory: false, immediate: true });
+    updateHistoryButtons();
+    dom.ta.focus();
+  }
+
+  function insertAtCursor(snippet) {
+    pushHistory(dom.ta.value);
+    const start = dom.ta.selectionStart ?? dom.ta.value.length;
+    const end = dom.ta.selectionEnd ?? dom.ta.value.length;
+    dom.ta.setRangeText(snippet, start, end, 'end');
+    store.editor.source = dom.ta.value;
+    store.persistence.dirty = true;
+    pushHistory(dom.ta.value);
+    dom.ta.focus();
+    scheduleRender();
+    scheduleDraftSave();
+  }
+
+  function renderAssetStrip() {
+    const items = [...store.assets.map.values()];
+    if (!items.length) {
+      dom.assetStrip.hidden = true;
+      dom.assetList.innerHTML = '';
+      return;
+    }
+    dom.assetStrip.hidden = false;
+    dom.assetCount.textContent = `${items.length} attached`;
+    dom.assetList.innerHTML = '';
+    items.forEach(asset => {
+      const chip = document.createElement('div');
+      chip.className = 'asset-chip';
+      const thumb = document.createElement('img');
+      thumb.src = asset.dataUrl;
+      thumb.alt = asset.name;
+      const info = document.createElement('div');
+      info.className = 'asset-info';
+      const nm = document.createElement('span');
+      nm.textContent = asset.name;
+      const tag = document.createElement('small');
+      tag.textContent = `#${asset.id.slice(0, 8)}`;
+      info.append(nm, tag);
+      const ins = document.createElement('button');
+      ins.type = 'button';
+      ins.title = 'Insert at cursor';
+      ins.textContent = '+';
+      ins.addEventListener('click', () => insertAtCursor(`\n\n![${asset.name.replace(/[\[\]]/g, '')}](#${asset.id})\n\n`));
+      const rem = document.createElement('button');
+      rem.type = 'button';
+      rem.title = 'Remove image';
+      rem.textContent = '×';
+      rem.addEventListener('click', () => {
+        store.assets.map.delete(asset.id);
+        renderAssetStrip();
+        renderDocument();
+        scheduleDraftSave();
+      });
+      chip.append(thumb, info, ins, rem);
+      dom.assetList.append(chip);
+    });
+  }
+
+  function addImageFiles(fileList) {
+    const files = [...fileList];
+    const valid = files.filter(f => CONFIG.allowedImageTypes.includes(f.type));
+    const rejected = files.length - valid.length;
+    if (rejected > 0) {
+      notify(`${rejected} unsupported file${rejected === 1 ? '' : 's'} skipped. Use PNG, JPEG, WebP, GIF or SVG.`, { variant: 'error' });
+    }
+    valid.forEach(file => {
+      if (file.size > CONFIG.maxImageBytes) {
+        notify(`“${file.name}” exceeds 10 MB and was skipped.`, { variant: 'error' });
+        return;
+      }
+      const reader = new FileReader();
+      reader.onerror = () => notify(`Could not read “${file.name}”.`, { variant: 'error' });
+      reader.onload = () => {
+        const cleanName = (file.name || 'figure').replace(/[\[\]]/g, '');
+        const id = registerImage(reader.result, cleanName, file.type, file.size);
+        insertAtCursor(`\n\n![${cleanName}](#${id})\n\n`);
+        notify(`Image added: ${cleanName}`);
+      };
+      reader.readAsDataURL(file);
+    });
+  }
+
+  function deriveTitle(src) {
+    const first = src.split('\n').find(l => /[A-Za-z0-9]/.test(l)) || 'Untitled document';
+    return first.replace(/^[#>*\s-]+|\*\*/g, '').replace(/[\\$]/g, '').trim().slice(0, 64) || 'Untitled document';
+  }
+
+  function renderNoteList() {
+    const q = store.persistence.searchQuery.trim().toLowerCase();
+    const sorted = [...store.persistence.notes].sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
+    const filtered = q ? sorted.filter(n => (n.title || '').toLowerCase().includes(q) || (n.source || '').toLowerCase().includes(q)) : sorted;
+
+    dom.noteCount.textContent = String(store.persistence.notes.length);
+    dom.railSearchWrap.hidden = store.persistence.notes.length < 3;
+    dom.noteList.innerHTML = '';
+
+    if (!filtered.length) {
+      const empty = document.createElement('li');
+      empty.className = 'note-empty';
+      empty.textContent = q ? 'No matching notes.' : 'No saved notes yet. Paste notes and press Save note.';
+      dom.noteList.append(empty);
+      return;
+    }
+
+    filtered.forEach(note => {
+      const li = document.createElement('li');
+      li.className = `note-item${note.id === store.persistence.currentNoteId ? ' active' : ''}`;
+      const openBtn = document.createElement('button');
+      openBtn.type = 'button';
+      openBtn.className = 'note-open';
+      const title = document.createElement('span');
+      title.className = 'note-title';
+      title.textContent = note.title || 'Untitled document';
+      const meta = document.createElement('span');
+      meta.className = 'note-meta';
+      const d = new Date(note.updatedAt || Date.now());
+      meta.textContent = `${d.toLocaleDateString(undefined, { month: 'short', day: 'numeric' })} · ${CONFIG.themeLabels[note.documentTheme] || 'Classic'}`;
+      openBtn.append(title, meta);
+      openBtn.addEventListener('click', () => openSavedNote(note.id));
+
+      const delBtn = document.createElement('button');
+      delBtn.type = 'button';
+      delBtn.className = 'note-del';
+      delBtn.textContent = 'Delete';
+      delBtn.setAttribute('aria-label', `Delete ${title.textContent}`);
+      delBtn.addEventListener('click', async e => {
+        e.stopPropagation();
+        await deleteSavedNote(note.id);
+      });
+      li.append(openBtn, delBtn);
+      dom.noteList.append(li);
+    });
+  }
+
+  async function saveCurrentNote() {
+    const src = store.editor.source;
+    if (!src.trim()) {
+      notify('Nothing to save yet.');
+      return false;
+    }
+    const now = Date.now();
+    const id = store.persistence.currentNoteId || `n_${now}_${Math.random().toString(36).slice(2, 6)}`;
+    const existing = store.persistence.notes.find(n => n.id === id);
+    const title = store.editor.title.trim() || deriveTitle(src);
+    const note = {
+      id,
+      title,
+      source: src,
+      createdAt: existing?.createdAt || now,
+      updatedAt: now,
+      documentTheme: store.settings.theme,
+      fontSize: store.settings.fontSize,
+      pageSize: store.settings.pageSize,
+      orientation: store.settings.orientation,
+      assets: serializeAssets(),
+      version: 1
+    };
+
+    store.persistence.notes = [note, ...store.persistence.notes.filter(n => n.id !== id)];
+    store.persistence.currentNoteId = id;
+    store.editor.title = title;
+    dom.docName.value = title;
+    store.editor.lastSavedSignature = `${title}\0${src}\0${store.assets.map.size}`;
+    store.persistence.dirty = false;
+    store.editor.resetPoint = { title, source: src, assets: serializeAssets() };
+
+    if (store.persistence.storageMode === 'indexeddb') {
+      try {
+        await idbOp('notes', 'readwrite', os => os.put(note));
+        await persistDraft();
+      } catch {
+        setSaveStatus('error', 'Save failed');
+        notify('Storage unavailable — note kept in memory for this session.', { variant: 'error' });
+        renderNoteList();
+        return false;
+      }
+    }
+    renderNoteList();
+    setSaveStatus('saved', 'Saved');
+    notify(`Saved “${title}”.`);
+    return true;
+  }
+
+  async function openSavedNote(id) {
+    const note = store.persistence.notes.find(n => n.id === id);
+    if (!note) return;
+    if (store.persistence.dirty && store.editor.source.trim() && id !== store.persistence.currentNoteId) {
+      const choice = await confirmAction({
+        title: 'Unsaved changes',
+        message: 'Save changes to your current document before opening another note?',
+        buttons: [
+          { label: 'Cancel', value: 'cancel' },
+          { label: 'Discard', value: 'discard', variant: 'btn-danger' },
+          { label: 'Save & open', value: 'save', variant: 'btn-accent' }
+        ]
+      });
+      if (choice === 'cancel') return;
+      if (choice === 'save') await saveCurrentNote();
+    }
+
+    store.persistence.currentNoteId = note.id;
+    store.editor.title = note.title || '';
+    store.editor.source = note.source || '';
+    dom.docName.value = store.editor.title;
+    dom.ta.value = store.editor.source;
+    if (CONFIG.themes.includes(note.documentTheme)) store.settings.theme = note.documentTheme;
+    if (typeof note.fontSize === 'number') store.settings.fontSize = note.fontSize;
+    if (CONFIG.pageSizes[note.pageSize]) store.settings.pageSize = note.pageSize;
+    if (note.orientation === 'portrait' || note.orientation === 'landscape') store.settings.orientation = note.orientation;
+    restoreAssets(note.assets);
+    store.editor.lastSavedSignature = `${store.editor.title}\0${store.editor.source}\0${store.assets.map.size}`;
+    store.persistence.dirty = false;
+    resetHistory(store.editor.source);
+    store.editor.resetPoint = { title: store.editor.title, source: store.editor.source, assets: serializeAssets() };
+    renderNoteList();
+    renderDocument();
+    persistDraft();
+    setSaveStatus('saved', 'Saved');
+    if (window.innerWidth <= 1024) setRailOpen(false);
+  }
+
+  async function deleteSavedNote(id) {
+    const note = store.persistence.notes.find(n => n.id === id);
+    if (!note) return;
+    store.persistence.notes = store.persistence.notes.filter(n => n.id !== id);
+    if (store.persistence.currentNoteId === id) store.persistence.currentNoteId = null;
+    if (store.persistence.storageMode === 'indexeddb') {
+      try { await idbOp('notes', 'readwrite', os => os.delete(id)); } catch {}
+    }
+    renderNoteList();
+    notify(`Deleted “${note.title}”.`, {
+      duration: 6000,
+      actionLabel: 'Undo',
+      onAction: async () => {
+        store.persistence.notes.push(note);
+        if (store.persistence.storageMode === 'indexeddb') {
+          try { await idbOp('notes', 'readwrite', os => os.put(note)); } catch {}
+        }
+        renderNoteList();
+        notify(`Restored “${note.title}”.`);
+      }
+    });
+  }
+
+  async function startNewNote() {
+    if (store.persistence.dirty && store.editor.source.trim()) {
+      const choice = await confirmAction({
+        title: 'Start a new note?',
+        message: 'Your current document has unsaved edits.',
+        buttons: [
+          { label: 'Cancel', value: 'cancel' },
+          { label: 'Discard', value: 'discard', variant: 'btn-danger' },
+          { label: 'Save first', value: 'save', variant: 'btn-accent' }
+        ]
+      });
+      if (choice === 'cancel') return;
+      if (choice === 'save') await saveCurrentNote();
+    }
+    store.persistence.currentNoteId = null;
+    store.editor.title = '';
+    store.editor.source = '';
+    store.editor.lastSavedSignature = '\x00\x00' + '0';
+    store.persistence.dirty = false;
+    dom.docName.value = '';
+    dom.ta.value = '';
+    store.assets.map.clear();
+    resetHistory('');
+    store.editor.resetPoint = null;
+    renderAssetStrip();
+    renderNoteList();
+    renderDocument();
+    persistDraft();
+    dom.ta.focus();
+  }
+
+  function loadSampleDocument() {
+    store.persistence.currentNoteId = null;
+    store.editor.title = SAMPLE_TITLE;
+    store.editor.source = SAMPLE_SOURCE;
+    dom.docName.value = SAMPLE_TITLE;
+    dom.ta.value = SAMPLE_SOURCE;
+    store.assets.map.clear();
+    buildSampleCharts(store.settings.theme).forEach(a => store.assets.map.set(a.id, a));
+    renderAssetStrip();
+    store.editor.resetPoint = { title: SAMPLE_TITLE, source: SAMPLE_SOURCE, assets: serializeAssets() };
+    resetHistory(SAMPLE_SOURCE);
+    store.persistence.dirty = true;
+    renderNoteList();
+    renderDocument();
+    scheduleDraftSave();
+    notify('Business study sample loaded.');
+  }
+
+  /* 13. UI WIRING, SPLITTER, SHORTCUTS & LANDING CHOREOGRAPHY
+     ------------------------------------------------------------------------ */
+  function setDocumentTheme(theme) {
+    if (!CONFIG.themes.includes(theme)) return;
+    store.settings.theme = theme;
+    // Re-tint built-in sample charts seamlessly so they match Classic / Dark Classic / Essential
+    if (store.assets.map.has('img_sample_rev') || store.assets.map.has('img_sample_growth') || store.assets.map.has('img_sample_mix')) {
+      buildSampleCharts(theme).forEach(a => {
+        if (store.assets.map.has(a.id)) store.assets.map.set(a.id, a);
+      });
+      renderAssetStrip();
+      renderDocument();
+    } else {
+      applyDocumentAppearance();
+    }
+    savePrefs();
+  }
+
+  function setFontSize(size) {
+    const clamped = Math.max(CONFIG.fontMin, Math.min(CONFIG.fontMax, Math.round(size * 2) / 2));
+    store.settings.fontSize = clamped;
+    applyDocumentAppearance();
+    savePrefs();
+  }
+
+  function setPageSize(size) {
+    if (!CONFIG.pageSizes[size]) return;
+    store.settings.pageSize = size;
+    applyDocumentAppearance();
+    savePrefs();
+  }
+
+  function setOrientation(orient) {
+    if (orient !== 'portrait' && orient !== 'landscape') return;
+    store.settings.orientation = orient;
+    applyDocumentAppearance();
+    savePrefs();
+  }
+
+  function setViewMode(mode) {
+    store.settings.viewMode = mode;
+    renderDocument();
+  }
+
+  function setRailOpen(open) {
+    store.ui.railOpen = open;
+    dom.notesRail.classList.toggle('is-open', open);
+    dom.notesRail.setAttribute('aria-hidden', String(!open));
+    dom.railToggleBtn.setAttribute('aria-expanded', String(open));
+  }
+
+  function setMobileView(view) {
+    store.ui.mobileView = view;
+    dom.wsBody.dataset.mobileView = view;
+    document.querySelectorAll('[data-mobile-tab]').forEach(btn => {
+      const on = btn.dataset.mobileTab === view;
+      btn.setAttribute('aria-selected', String(on));
+      btn.setAttribute('aria-pressed', String(on));
+    });
+  }
+
+  function applySplit(pct) {
+    const clamped = Math.max(24, Math.min(64, pct));
+    store.settings.splitPct = clamped;
+    document.documentElement.style.setProperty('--editor-ratio', `${clamped}%`);
+    dom.splitter.setAttribute('aria-valuenow', String(Math.round(clamped)));
+  }
+
+  function wireSplitter() {
+    let dragging = false;
+    const onMove = e => {
+      if (!dragging) return;
+      const rect = $('split-container').getBoundingClientRect();
+      if (!rect.width) return;
+      const pct = ((e.clientX - rect.left) / rect.width) * 100;
+      applySplit(pct);
+    };
+    const onUp = () => {
+      if (!dragging) return;
+      dragging = false;
+      document.body.classList.remove('is-resizing');
+      window.removeEventListener('pointermove', onMove);
+      window.removeEventListener('pointerup', onUp);
+      savePrefs();
+      updatePageEstimate();
+    };
+    dom.splitter.addEventListener('pointerdown', e => {
+      dragging = true;
+      document.body.classList.add('is-resizing');
+      window.addEventListener('pointermove', onMove);
+      window.addEventListener('pointerup', onUp);
+      e.preventDefault();
+    });
+    dom.splitter.addEventListener('dblclick', () => {
+      applySplit(CONFIG.defaultSplitPct);
+      savePrefs();
+      updatePageEstimate();
+    });
+    dom.splitter.addEventListener('keydown', e => {
+      if (e.key === 'ArrowLeft') { e.preventDefault(); applySplit(store.settings.splitPct - 2); savePrefs(); }
+      if (e.key === 'ArrowRight') { e.preventDefault(); applySplit(store.settings.splitPct + 2); savePrefs(); }
+      if (e.key === 'Home') { e.preventDefault(); applySplit(CONFIG.defaultSplitPct); savePrefs(); }
+    });
+  }
+
+  function enterWorkspace(withSample = false) {
+    store.ui.inWorkspace = true;
+    if (withSample) loadSampleDocument();
+    dom.app.hidden = false;
+    dom.cover.classList.add('is-leaving');
+    setTimeout(() => {
+      dom.cover.hidden = true;
+      dom.ta.focus({ preventScroll: true });
+      updatePageEstimate();
+    }, REDUCED_MOTION ? 0 : 280);
+  }
+
+  function returnToCover() {
+    store.ui.inWorkspace = false;
+    setRailOpen(false);
+    dom.cover.hidden = false;
+    dom.cover.scrollTop = 0;
+    requestAnimationFrame(() => dom.cover.classList.remove('is-leaving'));
+  }
+
+  /* Landing page transformation replay & narrative */
+  let phaseTimers = [];
+  function playTransformation() {
+    const frame = $('transform-frame');
+    const spans = [...document.querySelectorAll('#t-phases span')];
+    phaseTimers.forEach(clearTimeout);
+    phaseTimers = [];
+    const width = frame.clientWidth || 560;
+    frame.style.setProperty('--scan-w', `${width}px`);
+    frame.classList.remove('is-playing', 'is-settled');
+    void frame.offsetWidth;
+    if (REDUCED_MOTION) {
+      frame.classList.add('is-settled');
+      spans.forEach((s, i) => s.classList.toggle('on', i === 3));
+      return;
+    }
+    frame.classList.add('is-playing');
+    [0, 520, 1200, 2150].forEach((ms, idx) => {
+      phaseTimers.push(setTimeout(() => {
+        spans.forEach((s, i) => s.classList.toggle('on', i === idx));
+        if (idx === 3) frame.classList.add('is-settled');
+      }, ms));
+    });
+  }
+
+  const STAGE_ITEMS = [
+    {
+      label: '01 · Mathematics',
+      meta: 'MathJax SVG',
+      dark: false,
+      html: () => {
+        const eq = window.MathJax?.tex2svg
+          ? (() => {
+              const node = window.MathJax.tex2svg(String.raw`\boxed{x=\frac{-b\pm\sqrt{b^2-4ac}}{2a}}`, { display: true });
+              node.querySelectorAll('mjx-assistive-mml').forEach(el => el.remove());
+              return node.outerHTML;
+            })()
+          : '<div style="font:400 1.4rem var(--font-document)">[ x = (−b ± √(b² − 4ac)) / 2a ]</div>';
+        return `<div class="stage-eq-box">${eq}</div>
+          <div class="stage-strip"><span>Rendered once</span><span>Zero duplication on export</span></div>`;
+      }
+    },
+    {
+      label: '02 · Tables',
+      meta: 'Ruled rows & columns',
+      dark: false,
+      html: () => `<table class="stage-table">
+          <thead><tr><th>Value of k</th><th>Formula</th><th>Probability</th></tr></thead>
+          <tbody>
+            <tr><td>0</td><td>C(5,0)/32</td><td>1/32</td></tr>
+            <tr><td>3</td><td>C(5,3)/32</td><td>10/32</td></tr>
+            <tr><td>5</td><td>C(5,5)/32</td><td>1/32</td></tr>
+          </tbody>
+        </table>
+        <div class="stage-strip"><span>Equations inside cells</span><span>Headers repeat across pages</span></div>`
+    },
+    {
+      label: '03 · Figures',
+      meta: 'Images & diagrams',
+      dark: false,
+      html: () => `<svg viewBox="0 0 360 185" width="100%" role="img" aria-label="Gaussian curve diagram">
+          <defs>
+            <linearGradient id="gaussFill" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stop-color="#C6A86B" stop-opacity="0.34"/>
+              <stop offset="100%" stop-color="#C6A86B" stop-opacity="0.03"/>
+            </linearGradient>
+          </defs>
+          <line x1="30" y1="150" x2="332" y2="150" stroke="#B7AD99" stroke-width="1"/>
+          <line x1="181" y1="20" x2="181" y2="162" stroke="#D5CBB7" stroke-width="1" stroke-dasharray="3 3"/>
+          <path d="M36 149 C92 148, 128 32, 181 32 C234 32, 270 148, 326 149 Z" fill="url(#gaussFill)"/>
+          <path d="M36 149 C92 148, 128 32, 181 32 C234 32, 270 148, 326 149" fill="none" stroke="#7D6333" stroke-width="2"/>
+          <text x="181" y="168" font-family="JetBrains Mono, monospace" font-size="10" fill="#6E6556" text-anchor="middle">μ = 0</text>
+          <text x="181" y="114" font-family="Literata, Georgia, serif" font-size="13" fill="#4D3D22" text-anchor="middle">Area = √π</text>
+        </svg>
+        <div class="stage-strip"><span>PNG · JPEG · WebP · SVG</span><span>Saved inside IndexedDB</span></div>`
+    },
+    {
+      label: '04 · Publishing',
+      meta: '3 document-only themes',
+      dark: true,
+      html: () => `<div class="stage-theme-grid">
+          <div class="stage-theme-card" style="background:#F8F4EA;color:#24211C;border:1px solid #DDD5C3">
+            <strong>Classic</strong><span>Warm paper</span>
+            <div class="stage-theme-lines"><i></i><i></i><i></i></div>
+          </div>
+          <div class="stage-theme-card" style="background:#000000;color:#F2F2F2;border:1px solid #343434">
+            <strong>Dark Classic</strong><span>Pure black</span>
+            <div class="stage-theme-lines"><i></i><i></i><i></i></div>
+          </div>
+          <div class="stage-theme-card" style="background:#FFFFFF;color:#111111;border:1px solid #CCCCCC">
+            <strong>Essential</strong><span>Pure white</span>
+            <div class="stage-theme-lines"><i></i><i></i><i></i></div>
+          </div>
+        </div>`
+    }
+  ];
+
+  function showStage(idx) {
+    if (idx === store.ui.activeStage) return;
+    store.ui.activeStage = idx;
+    const item = STAGE_ITEMS[idx];
+    const body = $('stage-body');
+    const content = $('stage-content');
+    document.querySelectorAll('.story-step').forEach(s => s.classList.toggle('on', +s.dataset.s === idx));
+    $('stage-label').textContent = item.label;
+    $('stage-meta').textContent = item.meta;
+    content.classList.add('swapping');
+    setTimeout(() => {
+      body.classList.toggle('is-dark', item.dark);
+      content.innerHTML = item.html();
+      content.classList.remove('swapping');
+    }, REDUCED_MOTION ? 0 : 120);
+  }
+
+  function populateMobileStages() {
+    document.querySelectorAll('[data-mobile-stage]').forEach(el => {
+      const item = STAGE_ITEMS[+el.dataset.mobileStage];
+      if (!item) return;
+      el.innerHTML = `<div class="stage-body${item.dark ? ' is-dark' : ''}">${item.html()}</div>`;
+    });
+  }
+
+  function wireEvents() {
+    // Landing navigation
+    dom.cover.addEventListener('scroll', () => {
+      dom.coverNav.classList.toggle('scrolled', dom.cover.scrollTop > 12);
+    }, { passive: true });
+    $('enter-top').addEventListener('click', () => enterWorkspace(false));
+    $('footer-open-btn').addEventListener('click', () => enterWorkspace(false));
+    document.querySelectorAll('[data-enter]').forEach(btn =>
+      btn.addEventListener('click', () => enterWorkspace(btn.dataset.enter === 'sample')));
+    $('replay').addEventListener('click', playTransformation);
+    $('back-cover').addEventListener('click', returnToCover);
+    $('overview-btn').addEventListener('click', returnToCover);
+
+    // Dialog triggers
+    $('shortcuts-btn').addEventListener('click', () => openDialog('shortcuts-dialog'));
+    $('footer-shortcuts-btn').addEventListener('click', () => openDialog('shortcuts-dialog'));
+    $('footer-privacy-btn').addEventListener('click', () => openDialog('privacy-dialog'));
+    document.querySelectorAll('[data-close-dialog]').forEach(btn =>
+      btn.addEventListener('click', () => closeDialog(btn.dataset.closeDialog)));
+    document.querySelectorAll('.dialog-backdrop').forEach(bd => {
+      bd.addEventListener('click', e => { if (e.target === bd) bd.hidden = true; });
+    });
+
+    // Story narrative
+    document.querySelectorAll('.story-step').forEach(step =>
+      step.addEventListener('click', () => showStage(+step.dataset.s)));
+    if ('IntersectionObserver' in window) {
+      const io = new IntersectionObserver(entries => {
+        const visible = entries.filter(e => e.isIntersecting).sort((a, b) => b.intersectionRatio - a.intersectionRatio);
+        if (visible.length) showStage(+visible[0].target.dataset.s);
+      }, { root: dom.cover, rootMargin: '-38% 0px -38% 0px', threshold: [0.05, 0.25, 0.5] });
+      document.querySelectorAll('.story-step').forEach(s => io.observe(s));
+    }
+
+    // Notes rail
+    dom.railToggleBtn.addEventListener('click', () => setRailOpen(!store.ui.railOpen));
+    $('rail-close-btn').addEventListener('click', () => setRailOpen(false));
+    $('rail-backdrop').addEventListener('click', () => setRailOpen(false));
+    $('save-btn').addEventListener('click', saveCurrentNote);
+    $('new-btn').addEventListener('click', startNewNote);
+    dom.noteSearch.addEventListener('input', e => {
+      store.persistence.searchQuery = e.target.value;
+      renderNoteList();
+    });
+    $('export-all-btn').addEventListener('click', () => {
+      if (!store.persistence.notes.length) return notify('No saved notes to export.');
+      const text = store.persistence.notes
+        .map(n => `=== ${n.title} ===\n\n${buildPlainDocument(n.source)}`)
+        .join('\n\n\n────────────────────────────────────────\n\n\n');
+      downloadBlob(new Blob([text], { type: 'text/plain;charset=utf-8' }), 'plainform-notes.txt');
+      notify('Exported all saved notes as plain text.');
+    });
+    $('backup-json-btn').addEventListener('click', () => {
+      if (!store.persistence.notes.length) return notify('No saved notes to back up.');
+      const json = JSON.stringify({ app: 'Plainform', version: 1, exportedAt: new Date().toISOString(), notes: store.persistence.notes }, null, 2);
+      downloadBlob(new Blob([json], { type: 'application/json' }), 'plainform-backup.json');
+      notify('Downloaded JSON backup of saved notes.');
+    });
+
+    // Editor inputs
+    dom.docName.addEventListener('input', e => {
+      store.editor.title = e.target.value;
+      store.persistence.dirty = true;
+      scheduleRender();
+      scheduleDraftSave();
+    });
+    let histTimer;
+    dom.ta.addEventListener('input', () => {
+      store.editor.source = dom.ta.value;
+      store.persistence.dirty = true;
+      clearTimeout(histTimer);
+      histTimer = setTimeout(() => pushHistory(store.editor.source), 250);
+      scheduleRender();
+      scheduleDraftSave();
+    });
+
+    // Guarantee Ctrl/Cmd+A, Ctrl/Cmd+Z, Ctrl/Cmd+Y / Ctrl+Shift+Z always work in the source editor
+    dom.ta.addEventListener('keydown', e => {
+      const mod = e.metaKey || e.ctrlKey;
+      if (!mod) return;
+      const k = e.key.toLowerCase();
+      if (k === 'a') {
+        e.preventDefault();
+        dom.ta.focus();
+        dom.ta.setSelectionRange(0, dom.ta.value.length);
+      } else if (k === 'z' && !e.shiftKey) {
+        if (store.editor.historyIndex > 0) {
+          e.preventDefault();
+          clearTimeout(histTimer);
+          pushHistory(dom.ta.value);
+          // Step back one before the snapshot we just ensured
+          if (store.editor.historyIndex > 0) undoEditor();
+        }
+      } else if (k === 'y' || (k === 'z' && e.shiftKey)) {
+        if (store.editor.historyIndex < store.editor.history.length - 1) {
+          e.preventDefault();
+          redoEditor();
+        }
+      }
+    });
+
+    // Editor toolbar: Undo, Redo, Select All, Clean, Sample, Clear, Reset
+    $('undo-btn').addEventListener('click', () => {
+      clearTimeout(histTimer);
+      undoEditor();
+    });
+    $('redo-btn').addEventListener('click', () => {
+      clearTimeout(histTimer);
+      redoEditor();
+    });
+    $('select-all-btn').addEventListener('click', () => {
+      dom.ta.focus();
+      dom.ta.setSelectionRange(0, dom.ta.value.length);
+      notify(`Selected ${dom.ta.value.length.toLocaleString()} characters.`);
+    });
+
+    // Rich clipboard paste & image paste (also save resetPoint on first paste)
+    dom.ta.addEventListener('paste', e => {
+      const dt = e.clipboardData;
+      if (!dt) return;
+      if (!store.editor.source.trim()) {
+        setTimeout(() => {
+          if (store.editor.source.trim() && !store.editor.resetPoint) {
+            store.editor.resetPoint = { title: store.editor.title, source: store.editor.source, assets: serializeAssets() };
+          }
+        }, 50);
+      }
+      if (dt.files?.length && [...dt.files].some(f => f.type.startsWith('image/'))) {
+        e.preventDefault();
+        addImageFiles(dt.files);
+        return;
+      }
+      const html = dt.getData('text/html');
+      if (html && /katex|<img|<table|mjx-container|<math/i.test(html)) {
+        e.preventDefault();
+        const doc = new DOMParser().parseFromString(html, 'text/html');
+        const md = htmlNodeToMd(doc.body).replace(/\n{3,}/g, '\n\n').trim();
+        insertAtCursor(md);
+        notify('Converted formatted equations, tables or images from clipboard.');
+      }
+    });
+
+    // File picker & drag-and-drop images
+    $('file-input').addEventListener('change', e => {
+      if (e.target.files?.length) addImageFiles(e.target.files);
+      e.target.value = '';
+    });
+    let dragDepth = 0;
+    dom.editorPane.addEventListener('dragenter', e => {
+      if ([...(e.dataTransfer?.types || [])].includes('Files')) {
+        e.preventDefault();
+        dragDepth++;
+        $('drop-overlay').hidden = false;
+      }
+    });
+    dom.editorPane.addEventListener('dragover', e => e.preventDefault());
+    dom.editorPane.addEventListener('dragleave', () => {
+      dragDepth = Math.max(0, dragDepth - 1);
+      if (!dragDepth) $('drop-overlay').hidden = true;
+    });
+    dom.editorPane.addEventListener('drop', e => {
+      dragDepth = 0;
+      $('drop-overlay').hidden = true;
+      if (e.dataTransfer?.files?.length) {
+        e.preventDefault();
+        addImageFiles(e.dataTransfer.files);
+      }
+    });
+
+    // Editor toolbar actions
+    $('clean-btn').addEventListener('click', () => {
+      const before = store.editor.source;
+      const after = cleanRaw(before);
+      if (after === before) return notify('Source is already clean.');
+      pushHistory(before);
+      setEditorSource(after, { recordHistory: true, immediate: true });
+      notify('Cleaned pasted formatting artifacts.', {
+        duration: 6000,
+        actionLabel: 'Undo',
+        onAction: () => undoEditor()
+      });
+    });
+    $('sample-btn').addEventListener('click', () => {
+      pushHistory(store.editor.source);
+      loadSampleDocument();
+    });
+    $('clear-btn').addEventListener('click', () => {
+      if (!store.editor.source && !store.assets.map.size) return;
+      const prev = { source: store.editor.source, title: store.editor.title, assets: serializeAssets() };
+      pushHistory(prev.source);
+      store.editor.source = '';
+      dom.ta.value = '';
+      store.persistence.dirty = true;
+      pushHistory('');
+      renderDocument();
+      scheduleDraftSave();
+      dom.ta.focus();
+      notify('Editor cleared.', {
+        duration: 6000,
+        actionLabel: 'Undo',
+        onAction: () => {
+          store.editor.title = prev.title;
+          dom.docName.value = prev.title;
+          restoreAssets(prev.assets);
+          undoEditor();
+        }
+      });
+    });
+    $('reset-btn').addEventListener('click', () => {
+      // Reset to last saved note, or initial reset point (first paste/sample), or blank
+      const savedNote = store.persistence.currentNoteId
+        ? store.persistence.notes.find(n => n.id === store.persistence.currentNoteId)
+        : null;
+      const target = savedNote
+        ? { title: savedNote.title || '', source: savedNote.source || '', assets: savedNote.assets || [], label: `saved note “${savedNote.title}”` }
+        : store.editor.resetPoint
+          ? { ...store.editor.resetPoint, label: 'original pasted state' }
+          : null;
+
+      if (!target) {
+        if (!store.editor.source && !store.editor.title) return notify('Nothing to reset.');
+        pushHistory(store.editor.source);
+        store.editor.title = '';
+        dom.docName.value = '';
+        setEditorSource('', { recordHistory: true, immediate: true });
+        notify('Editor reset to blank.', { duration: 6000, actionLabel: 'Undo', onAction: () => undoEditor() });
+        return;
+      }
+
+      if (target.source === store.editor.source && target.title === store.editor.title) {
+        return notify(`Already matches ${target.label}.`);
+      }
+      const prev = { title: store.editor.title, source: store.editor.source, assets: serializeAssets() };
+      pushHistory(prev.source);
+      store.editor.title = target.title;
+      dom.docName.value = target.title;
+      restoreAssets(target.assets);
+      setEditorSource(target.source, { recordHistory: true, immediate: true });
+      notify(`Reset to ${target.label}.`, {
+        duration: 6000,
+        actionLabel: 'Undo',
+        onAction: () => {
+          store.editor.title = prev.title;
+          dom.docName.value = prev.title;
+          restoreAssets(prev.assets);
+          undoEditor();
+        }
+      });
+    });
+
+    // Math retry if failed
+    dom.mathStatusBtn.addEventListener('click', () => {
+      if (store.render.mathStatus === 'error') {
+        notify('Retrying math engine initialization…');
+        initMathJax();
+      } else {
+        notify(`Math engine: ${dom.mathStatusBtn.textContent} · ${mathCache.size} cached equations.`);
+      }
+    });
+
+    // Document toolbar
+    dom.themeSelect.addEventListener('change', e => setDocumentTheme(e.target.value));
+    dom.fsDec.addEventListener('click', () => setFontSize(store.settings.fontSize - CONFIG.fontStep));
+    dom.fsInc.addEventListener('click', () => setFontSize(store.settings.fontSize + CONFIG.fontStep));
+    dom.fsMenuBtn.addEventListener('click', e => {
+      e.stopPropagation();
+      const willOpen = dom.fsPopover.hidden;
+      closeAllPopovers();
+      dom.fsPopover.hidden = !willOpen;
+      dom.fsMenuBtn.setAttribute('aria-expanded', String(willOpen));
+    });
+    dom.fsSlider.addEventListener('input', e => setFontSize(Number(e.target.value)));
+    dom.pageSize.addEventListener('change', e => setPageSize(e.target.value));
+    document.querySelectorAll('[data-orient]').forEach(btn =>
+      btn.addEventListener('click', () => setOrientation(btn.dataset.orient)));
+    document.querySelectorAll('[data-view-mode]').forEach(btn =>
+      btn.addEventListener('click', () => setViewMode(btn.dataset.viewMode)));
+
+    // Output actions
+    dom.pdfBtn.addEventListener('click', exportPDF);
+    dom.imgMenuBtn.addEventListener('click', e => {
+      e.stopPropagation();
+      const willOpen = dom.imgPopover.hidden;
+      closeAllPopovers();
+      dom.imgPopover.hidden = !willOpen;
+      dom.imgMenuBtn.setAttribute('aria-expanded', String(willOpen));
+    });
+    $('export-png-btn').addEventListener('click', () => exportImages('png'));
+    $('export-jpg-btn').addEventListener('click', () => exportImages('jpeg'));
+    $('print-btn').addEventListener('click', () => {
+      if (!store.editor.source.trim()) return notify('Nothing to print yet.');
+      window.print();
+    });
+    $('copy-btn').addEventListener('click', async () => {
+      if (!store.editor.source.trim()) return notify('Nothing to copy yet.');
+      const text = store.settings.viewMode === 'plain' ? buildPlainDocument(store.editor.source) : store.editor.source;
+      try {
+        await navigator.clipboard.writeText(text);
+        notify(store.settings.viewMode === 'plain' ? 'Copied clean readable plain text.' : 'Copied document source.');
+      } catch {
+        const tmp = document.createElement('textarea');
+        tmp.value = text;
+        tmp.style.cssText = 'position:fixed;opacity:0;';
+        document.body.append(tmp);
+        tmp.select();
+        try {
+          document.execCommand('copy');
+          notify(store.settings.viewMode === 'plain' ? 'Copied clean readable plain text.' : 'Copied document source.');
+        } catch {
+          notify('Clipboard permission blocked.', { variant: 'error' });
+        }
+        tmp.remove();
+      }
+    });
+
+    // Mobile view tabs
+    document.querySelectorAll('[data-mobile-tab]').forEach(btn =>
+      btn.addEventListener('click', () => setMobileView(btn.dataset.mobileTab)));
+
+    // Close popovers on outside click
+    document.addEventListener('click', e => {
+      if (!e.target.closest('.menu-wrap')) closeAllPopovers();
+    });
+
+    // Keyboard shortcuts
+    document.addEventListener('keydown', e => {
+      const mod = e.metaKey || e.ctrlKey;
+      const inEditable = e.target.matches?.('input, textarea, select, [contenteditable]');
+
+      if (e.key === 'Escape') {
+        closeAllPopovers();
+        ['shortcuts-dialog', 'privacy-dialog', 'confirm-dialog'].forEach(closeDialog);
+        if (store.ui.railOpen && window.innerWidth <= 1024) setRailOpen(false);
+        return;
+      }
+      if (!store.ui.inWorkspace) return;
+
+      if (mod && e.key.toLowerCase() === 's') {
+        e.preventDefault();
+        saveCurrentNote();
+      } else if (mod && e.key.toLowerCase() === 'e') {
+        e.preventDefault();
+        exportPDF();
+      } else if (mod && e.key.toLowerCase() === 'b') {
+        e.preventDefault();
+        setRailOpen(!store.ui.railOpen);
+      } else if (mod && e.key.toLowerCase() === 'n' && !e.shiftKey) {
+        e.preventDefault();
+        startNewNote();
+      } else if (e.key === '?' && !inEditable && !mod) {
+        e.preventDefault();
+        openDialog('shortcuts-dialog');
+      }
+    });
+
+    wireSplitter();
+  }
+
+  /* 14. BOOT SEQUENCE
+     ------------------------------------------------------------------------ */
+  async function initMathJax() {
+    const wait = () => new Promise(resolve => {
+      let tries = 0;
+      const tick = () => {
+        if (window.MathJax?.startup?.promise) return resolve(true);
+        if (++tries > 45) return resolve(false);
+        setTimeout(tick, 120);
+      };
+      tick();
+    });
+
+    const loaded = await wait();
+    if (!loaded) {
+      updateMathStatus('error', 'Math unavailable · Retry');
+      return;
+    }
+
+    try {
+      await window.MathJax.startup.promise;
+      ensureMathJaxStyles();
+      updateMathStatus('ready', 'Math ready');
+
+      // Upgrade hero Gaussian integral equation
+      const eq = window.MathJax.tex2svg(String.raw`\int_{-\infty}^{\infty} e^{-x^2}\,dx = \sqrt{\pi}`, { display: true });
+      eq.querySelectorAll('mjx-assistive-mml').forEach(el => el.remove());
+      $('hero-eq').replaceChildren(eq);
+
+      // Refresh stage 0 and mobile stages
+      const cur = store.ui.activeStage;
+      store.ui.activeStage = -1;
+      showStage(cur >= 0 ? cur : 0);
+      populateMobileStages();
+
+      // Re-render workspace if it has equations
+      if (store.editor.source.trim()) renderDocument();
+    } catch {
+      updateMathStatus('error', 'Math unavailable · Retry');
+    }
+  }
+
+  async function boot() {
+    loadPrefsSync();
+    applySplit(store.settings.splitPct);
+    applyDocumentAppearance();
+    wireEvents();
+    showStage(0);
+    populateMobileStages();
+    playTransformation();
+
+    await initStorage();
+    renderDocument();
+    probeVectorServer();
+    initMathJax();
+  }
+
+  boot();
+})();
