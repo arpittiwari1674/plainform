@@ -5,7 +5,7 @@
 ### *The art of preserving intelligence.*
 
 Nothing lost. Everything refined.  
-Turn copied responses from ChatGPT and other AI assistants into clean, editable, beautifully typeset documents — and export them without losing a single equation, table, or line break.
+Turn copied responses from ChatGPT and other AI assistants into clean, editable, ready-to-share documents and PDFs — with headings, tables, charts, images, and formatting kept intact.
 
 <br>
 
@@ -21,47 +21,48 @@ Turn copied responses from ChatGPT and other AI assistants into clean, editable,
 
 ## Why Plainform
 
-Copying AI-generated notes into a normal document editor usually breaks formatting — fractions flatten, matrices split, tables collapse, and spacing disappears.
+Copying AI-generated answers into Word, Google Docs, or Notes usually breaks everything — tables fall apart, spacing disappears, headings turn flat, and formulas turn into raw text.
 
-**Plainform** keeps your content intact from paste to PDF:
+**Plainform** fixes that in seconds:
 
-1. **Copy** any answer from ChatGPT or another AI assistant.
-2. **Paste** it into Plainform — headings, LaTeX equations, matrices, tables, code blocks, callouts, and images render automatically.
-3. **Organize & Edit** — keep notes in folders, reorder freely, rename inline, tweak typography and paper style.
-4. **Export** — download as a paginated PDF, vector PDF via Print, PNG/JPEG pages, or plain text.
+1. **Copy** any response from ChatGPT or another AI assistant.
+2. **Paste** it into Plainform — headings, tables, callouts, charts, images, code, and formulas arrange themselves automatically.
+3. **Organize & Edit** — keep everything in folders, reorder freely, rename inline, and adjust paper style, font size, and page size.
+4. **Export** — download a clean PDF, print to selectable vector PDF, save pages as PNG/JPEG, or copy clean text.
 
 ---
 
 ## Who It's For
 
-- **Students & exam prep** — turn explanations, derivations, and probability/math solutions into compact textbook-style notes.
-- **Researchers & developers** — preserve equations, algorithms, code blocks, and comparison tables in one clean document.
-- **Business & study reports** — refine structured summaries, metrics, and charts into polished, shareable PDFs.
+- **Work & business** — turn rough outlines, summaries, meeting notes, and quarterly reviews into polished reports.
+- **Students & learners** — organize explanations, study guides, comparisons, and formulas into clean, readable notes.
+- **Writers & researchers** — keep long-form drafts, references, charts, and images neatly structured in one place.
+- **Developers** — save guides, documentation, comparison tables, and code snippets without broken formatting.
 
 ---
 
 ## Highlights
 
-### Refinement & Typesetting
-- **Faithful math rendering** — inline & display equations, fractions, roots, integrals, summations, aligned derivations, cases, matrices (including inline matrices), conditional probability, and boxed answers.
-- **Readable error handling** — invalid LaTeX displays clearly as raw source instead of turning into a black box, while the rest of the document renders normally.
-- **Structured layouts** — ruled Markdown & HTML tables, fenced code blocks (untouched), nested lists, exact blank-line spacing, and textbook boxes (`Definition`, `Theorem`, `Important`, `Key result`, `Note`, `Example`).
-- **Three document themes** — the workspace stays calm and dark while only the paper changes:
-  - **Classic** — warm ivory paper for long reading
-  - **Dark Classic** — pure black paper for night study
-  - **Essential** — crisp white academic paper for printing
+### Clean, Readable Documents
+- **Instant formatting** — Markdown headings, bold/italic, nested lists, exact blank-line spacing, ruled tables, fenced code blocks (untouched), and highlight boxes (`Key result`, `Summary`, `Note`, `Example`, `Definition`, `Important`).
+- **Images, charts & figures** — drag and drop PNG, JPEG, WebP, GIF, or SVG right into your document and keep them attached when saving or exporting.
+- **Formulas built in** — when your notes include math or technical notation, inline and display formulas render cleanly instead of breaking into raw code.
+- **Three paper themes** — the workspace stays calm and dark while only the document changes:
+  - **Classic** — warm ivory paper for comfortable reading
+  - **Dark Classic** — pure black paper for night mode
+  - **Essential** — crisp white paper ready for printing
 
-### Workspace & Organization
-- **Folders & subfolders** — collapsible inline folder tree (up to 3 levels) with clean guide lines, active highlights, and per-folder `+` buttons.
-- **Drag-and-drop & reordering** — drag files and folders to reorder or move between folders (plus **Move up / Move down** in `...` for keyboard and touch). Your custom order persists across reloads.
-- **Library, Recent & Bin** — three clean sidebar tabs to browse your order, jump to recently edited notes with search, or restore / permanently delete from the Recovery Bin.
+### Simple Workspace & Organization
+- **Folders & subfolders** — collapsible inline folder tree (up to 3 levels) with clean guide lines, active highlights, and a `+` button on every folder.
+- **Drag-and-drop reordering** — arrange files and folders however you like (or use **Move up / Move down** in `...` on touch and keyboard). Your order persists across reloads.
+- **Library, Recent & Bin** — switch between your custom folder order, recently edited notes with search, and the Recovery Bin with one-click **Restore** or **Delete forever**.
 - **Safe editing** — live autosave, **Undo / Redo**, inline rename (double-click or `F2`), `Alt+N` new note, `Ctrl+S` save, `Ctrl+E` export, unsaved-change prompts, and Undo toasts on delete.
-- **Private & offline-first** — no account, no cloud upload. Everything lives locally in your browser's IndexedDB, with full **JSON Backup & Restore** (notes, folders, images, and order).
+- **Private & offline-first** — no sign-up, no cloud upload. Everything stays in your browser's IndexedDB, with full **JSON Backup & Restore** (notes, folders, images, and order).
 
-### Export Options
-- **Download PDF** — fast paginated client-side PDF in **A3, A4, A5, Letter, or Legal** (Portrait or Landscape).
-- **Print / Save as PDF** — crisp **selectable vector text** straight from your browser's print dialog.
-- **PNG / JPEG pages** & **Copy text** — share pages as images or copy clean readable text.
+### Flexible Export
+- **Download PDF** — fast paginated PDF in **A3, A4, A5, Letter, or Legal** (Portrait or Landscape).
+- **Print / Save as PDF** — crisp **selectable vector text** directly from your browser's print dialog.
+- **PNG / JPEG pages** & **Copy text** — share individual pages as images or copy clean readable text.
 
 ---
 
