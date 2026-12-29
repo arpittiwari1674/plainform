@@ -48,8 +48,6 @@ try {
   }
   await ev(`document.getElementById('enter-top').click(); true;`);
   await new Promise(r => setTimeout(r, 350));
-  await ev(`document.getElementById('launch-new-btn').click(); true;`);
-  await new Promise(r => setTimeout(r, 200));
 
   const renderAndInspect = async src => {
     await ev(`(() => {

@@ -8,7 +8,7 @@ const TESTS = [
   'tests/test-fix-inline-matrix.mjs',
   'tests/test-fix-invalid-latex.mjs',
   'tests/test-commit1-enter-key.mjs',
-  'tests/verify-master.mjs'
+  'tests/verify-final.mjs'
 ];
 
 async function isServerUp() {

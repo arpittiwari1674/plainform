@@ -51,8 +51,6 @@ try {
   // Enter blank workspace
   await ev(`document.getElementById('enter-top').click(); true;`);
   await new Promise(r => setTimeout(r, 350));
-  await ev(`document.getElementById('launch-new-btn').click(); true;`);
-  await new Promise(r => setTimeout(r, 200));
 
   const clickDialogBtn = label => ev(`(() => {
     const btn = [...document.querySelectorAll('#confirm-actions button')].find(b => b.textContent.trim() === ${JSON.stringify(label)});
@@ -87,25 +85,7 @@ try {
   })`);
   check('Toolbar Sample Save first preserves text and loads sample', savedAfter.isSample && savedAfter.savedTitle, JSON.stringify(savedAfter));
 
-  // 3. Popup #launch-sample-btn with unsaved text -> Cancel keeps text
-  await ev(`document.getElementById('ws-new-btn').click(); true;`);
-  await new Promise(r => setTimeout(r, 150));
-  if (await hasDialog()) { await clickDialogBtn('Discard'); await new Promise(r => setTimeout(r, 150)); }
-  await ev(`(() => {
-    const ta = document.getElementById('in');
-    ta.value = 'UNSAVED POPUP TEXT';
-    ta.dispatchEvent(new Event('input'));
-  })()`);
-  await ev(`document.getElementById('ws-recent-btn').click(); true;`);
-  await new Promise(r => setTimeout(r, 150));
-  await ev(`document.getElementById('launch-sample-btn').click(); true;`);
-  await new Promise(r => setTimeout(r, 150));
-  const d3 = await hasDialog();
-  check('Popup Sample asks confirmation on unsaved text', d3);
-  if (d3) { await clickDialogBtn('Cancel'); await new Promise(r => setTimeout(r, 100)); }
-  check('Popup Sample Cancel keeps unsaved text', await ev(`document.getElementById('in').value === 'UNSAVED POPUP TEXT'`));
-
-  // 4. Empty page #empty-sample-btn with unsaved IMAGE-ONLY note
+  // 3. Empty page #empty-sample-btn with unsaved IMAGE-ONLY note
   await ev(`document.getElementById('ws-new-btn').click(); true;`);
   await new Promise(r => setTimeout(r, 150));
   if (await hasDialog()) { await clickDialogBtn('Discard'); await new Promise(r => setTimeout(r, 200)); }

@@ -50,8 +50,6 @@ try {
   }
   await ev(`document.getElementById('enter-top').click(); true;`);
   await new Promise(r => setTimeout(r, 350));
-  await ev(`document.getElementById('launch-new-btn').click(); true;`);
-  await new Promise(r => setTimeout(r, 200));
 
   const src = 'Broken: $\\frac{1}{$ here.\n\nDisplay broken:\n\\[\n\\sqrt{1 +\n\\]\n\nAfter: $x^2 + 1$.';
   await ev(`(() => {

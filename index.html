@@ -16,43 +16,87 @@
   <link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Inter:wght@300;400;450;500;600;700&family=JetBrains+Mono:wght@400;500&family=Literata:ital,opsz,wght@0,7..72,400;0,7..72,600;0,7..72,700;1,7..72,400&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="styles.css">
 </head>
-<body>
+<body class="is-intro-active">
+
+  <!-- Subtle Editorial Center-Flash Entrance Overlay (~2.15s, click to skip) -->
+  <div id="intro-veil" aria-hidden="true">
+    <div class="intro-ambient"></div>
+    <div class="intro-inner">
+      <div class="intro-mark-wrap">
+        <img class="intro-mark" src="favicon.svg" width="84" height="84" alt="">
+        <span class="intro-sheen"></span>
+      </div>
+      <div class="intro-wordmark">Plainform<span class="dot">.</span></div>
+      <div class="intro-tagline">The art of preserving intelligence</div>
+      <div class="intro-rule"><span></span></div>
+    </div>
+  </div>
+  <script>
+    (() => {
+      const veil = document.getElementById('intro-veil');
+      if (!veil) return;
+      let done = false;
+      const revealSite = () => {
+        if (done) return;
+        done = true;
+        document.body.classList.remove('is-intro-active');
+        veil.classList.add('is-done');
+        setTimeout(() => veil.remove(), 700);
+      };
+      veil.addEventListener('click', revealSite, { once: true });
+      window.__pfIntroTimer = setTimeout(revealSite, 2150);
+    })();
+  </script>
 
   <!-- =====================================================================
-       LANDING PAGE — Focused, Editorial Showcase
+       LANDING PAGE — Restored Original Editorial Showcase
        ===================================================================== -->
   <div id="cover" aria-label="Plainform overview">
     <nav class="cover-nav" id="cover-nav" aria-label="Primary navigation">
-      <div class="cover-container cover-nav-inner">
-        <a class="wordmark" href="#cover" aria-label="Plainform home">
-          <img class="brand-logo" src="favicon.svg" width="26" height="26" alt="">
-          <span>Plainform<span class="dot">.</span></span>
-        </a>
-        <button class="cover-nav-cta" id="enter-top" type="button">Open notes</button>
+      <a class="wordmark" href="#cover" aria-label="Plainform home">
+        <img class="brand-logo" src="favicon.svg" width="28" height="28" alt="">
+        <span>Plainform<span class="dot">.</span></span>
+      </a>
+      <div class="cover-nav-right">
+        <a class="cover-nav-link" href="#story-section">How it works</a>
+        <a class="cover-nav-link" href="#themes-step">Paper themes</a>
+        <button class="cover-nav-cta" id="enter-top" type="button">
+          <span>Open notes</span>
+          <span class="arrow" aria-hidden="true">↗</span>
+        </button>
       </div>
     </nav>
 
-    <main class="cover-container">
+    <main>
       <section class="hero" aria-labelledby="hero-heading">
+        <div class="hero-ambient" aria-hidden="true"></div>
+
         <div class="hero-copy">
           <div class="hero-eyebrow mono-label">Plainform · Notes</div>
           <h1 class="hero-title" id="hero-heading">
-            <span class="hero-line">Study,</span>
-            <span class="hero-line"><em>your way.</em></span>
+            <span class="mask"><span>Study,</span></span>
+            <span class="mask"><span><em>your way.</em></span></span>
           </h1>
           <p class="hero-lead">Organise, edit and export your study notes in one place.</p>
           <div class="hero-actions">
-            <button class="cta-primary" data-enter type="button">Open notes</button>
+            <button class="cta-primary" data-enter type="button">
+              <span>Open notes</span>
+              <svg class="ico ico-sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
+            </button>
             <button class="btn cta-secondary" data-enter="sample" type="button">Try a sample</button>
           </div>
           <p class="hero-note">No account needed. Your notes stay in your browser.</p>
         </div>
 
-        <div class="hero-visual" aria-label="Before and after preview">
-          <div class="transform-frame" id="transform-frame">
-            <div class="t-layer t-raw">
-              <div class="t-head"><span>Raw input</span></div>
-              <pre><span class="tok-dim">##</span> Power rule
+        <div class="hero-visual" aria-label="Side-by-side transformation demonstration">
+          <div class="transform-shell">
+            <div class="transform-frame is-side-by-side" id="transform-frame">
+              <div class="t-layer t-raw">
+                <div class="t-head">
+                  <span>Raw input</span>
+                  <span>Markdown + LaTeX</span>
+                </div>
+                <pre><span class="tok-dim">##</span> Power rule
 
 <span class="tok-tex">\[
 \int_0^1 x^2\,dx = \frac{1}{3}
@@ -62,53 +106,124 @@
 |--------|--------|
 | Power  | 1 / 3  |
 | Method | Exact  |</span></pre>
+              </div>
+
+              <div class="t-layer t-doc">
+                <div class="t-head">
+                  <span>Finished page</span>
+                  <span>Classic · A4</span>
+                </div>
+                <div class="t-doc-body">
+                  <h3>Power rule</h3>
+                  <div class="t-eq-box" id="hero-eq">
+                    <span class="t-doc-eq-fallback">∫₀¹ x² dx = 1/3</span>
+                  </div>
+                  <table>
+                    <thead>
+                      <tr><th>Rule</th><th>Result</th></tr>
+                    </thead>
+                    <tbody>
+                      <tr><td>Power</td><td>1 / 3</td></tr>
+                      <tr><td>Method</td><td>Exact</td></tr>
+                    </tbody>
+                  </table>
+                  <div class="t-doc-foot">
+                    <span>Structure &amp; math preserved</span>
+                    <span>Ready for PDF</span>
+                  </div>
+                </div>
+              </div>
+
+              <div class="t-scan" aria-hidden="true"></div>
             </div>
 
-            <div class="t-layer t-doc">
-              <div class="t-head"><span>Finished page</span></div>
-              <div class="t-doc-body">
-                <h3>Power rule</h3>
-                <div class="t-eq-box" id="hero-eq">
-                  <span class="t-doc-eq-fallback">∫₀¹ x² dx = 1/3</span>
-                </div>
-                <table>
-                  <thead>
-                    <tr><th>Rule</th><th>Result</th></tr>
-                  </thead>
-                  <tbody>
-                    <tr><td>Power</td><td>1 / 3</td></tr>
-                    <tr><td>Method</td><td>Exact</td></tr>
-                  </tbody>
-                </table>
+            <div class="transform-bar">
+              <div class="transform-meta" id="t-phases">
+                <span data-p="0" class="on">Raw</span>
+                <span data-p="1">Interpret</span>
+                <span data-p="2">Refine</span>
+                <span data-p="3">Composed</span>
+              </div>
+              <button class="btn btn-sm btn-ghost" id="replay" type="button" aria-label="Replay transformation demonstration">
+                <svg class="ico ico-sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg>
+                <span>Replay</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section class="story-wrap" id="story-section" aria-label="Capabilities">
+        <div class="story-intro">
+          <div>
+            <span class="mono-label">Workflow</span>
+            <h2>Built for the way<br>you actually study.</h2>
+          </div>
+          <p>Paste directly from ChatGPT or other AI assistants. Edit your notes in a calm source panel, customize paper and typography, and export faithful PDFs with zero duplicated equations.</p>
+        </div>
+
+        <div class="story-grid">
+          <div class="story-steps">
+            <article class="story-step on" data-s="0">
+              <span class="mono-label">01 · Mathematics</span>
+              <h3>Mathematics, set properly.</h3>
+              <p>Inline equations, display derivations, fractions, matrices, cases, conditional probability and boxed answers are interpreted cleanly—and never duplicated on export.</p>
+              <div class="story-mobile-visual" data-mobile-stage="0"></div>
+            </article>
+
+            <article class="story-step" data-s="1">
+              <span class="mono-label">02 · Tables</span>
+              <h3>Tables find their shape.</h3>
+              <p>Markdown and rich-copied HTML tables become properly ruled rows and columns with embedded equations intact and automatic header repetition across pages.</p>
+              <div class="story-mobile-visual" data-mobile-stage="1"></div>
+            </article>
+
+            <article class="story-step" data-s="2">
+              <span class="mono-label">03 · Figures</span>
+              <h3>Figures stay with you.</h3>
+              <p>Drop, select or paste screenshots, graphs and diagrams right into your notes. Aspect ratios are preserved and images stay attached to your saved documents.</p>
+              <div class="story-mobile-visual" data-mobile-stage="2"></div>
+            </article>
+
+            <article class="story-step" data-s="3" id="themes-step">
+              <span class="mono-label">04 · Publishing</span>
+              <h3>Three papers. True PDFs.</h3>
+              <p>Choose Classic warm paper, pure black Dark Classic, or printer-ready Essential—while keeping the workspace dark. Export directly in A3, A4, A5, Letter or Legal.</p>
+              <div class="story-mobile-visual" data-mobile-stage="3"></div>
+            </article>
+          </div>
+
+          <div class="story-stage-col" aria-live="polite">
+            <div id="stage">
+              <div class="stage-bar">
+                <span class="mono-label" id="stage-label">01 · Mathematics</span>
+                <span class="mono-label" id="stage-meta">MathJax SVG</span>
+              </div>
+              <div class="stage-body" id="stage-body">
+                <div class="stage-content" id="stage-content"></div>
               </div>
             </div>
           </div>
         </div>
       </section>
 
-      <section class="hero-points" aria-label="Key features">
-        <div class="hero-point">
-          <span class="hero-point-num">01</span>
-          <p>Equations and tables, properly formatted.</p>
-        </div>
-        <div class="hero-point">
-          <span class="hero-point-num">02</span>
-          <p>Folders to keep subjects organised.</p>
-        </div>
-        <div class="hero-point">
-          <span class="hero-point-num">03</span>
-          <p>Export to PDF when you're ready.</p>
-        </div>
+      <section class="cover-end">
+        <span class="mono-label">Plainform.</span>
+        <h2>The art of preserving intelligence<span class="dot">.</span></h2>
+        <p>Your thoughts deserve better paper.</p>
+        <button class="cta-primary" data-enter type="button">
+          <span>Open notes</span>
+          <span aria-hidden="true">↗</span>
+        </button>
       </section>
     </main>
 
     <footer class="cover-footer">
-      <div class="cover-container cover-footer-inner">
-        <span>Plainform<span style="color:var(--accent)">.</span></span>
-        <div class="cover-footer-links">
-          <button type="button" id="footer-shortcuts-btn">Shortcuts</button>
-          <button type="button" id="footer-privacy-btn">Local privacy</button>
-        </div>
+      <span>Plainform<span style="color:var(--accent)">.</span> — Built for the way you think.</span>
+      <div class="cover-footer-links">
+        <button type="button" id="footer-open-btn">Notes</button>
+        <button type="button" id="footer-shortcuts-btn">Shortcuts</button>
+        <button type="button" id="footer-privacy-btn">Local privacy</button>
       </div>
     </footer>
   </div>
@@ -181,9 +296,14 @@
             <div class="rail-search" id="rail-search-wrap">
               <input type="search" id="note-search" placeholder="Search notes &amp; folders…" aria-label="Search notes and folders">
             </div>
+            <div class="seg rail-view-tabs" role="tablist" aria-label="Sidebar view">
+              <button type="button" role="tab" id="rail-tab-notes" data-rail-tab="notes" aria-selected="true" aria-pressed="true">Library</button>
+              <button type="button" role="tab" id="rail-tab-recent" data-rail-tab="recent" aria-selected="false" aria-pressed="false">Recent</button>
+            </div>
           </div>
 
           <div id="note-list" class="cgpt-sidebar-list" aria-label="Folders and files"></div>
+          <div id="recent-list" class="recent-cards" aria-label="Recent notes" hidden></div>
           <ul id="bin-list" aria-label="Recovery bin list" hidden></ul>
 
           <div class="rail-bottom">
@@ -211,9 +331,6 @@
         </div>
       </aside>
       <div id="rail-backdrop" aria-hidden="true"></div>
-
-      <!-- Dedicated Folder View (opens in main area when clicking a folder) -->
-      <section id="folder-view" aria-label="Folder contents" hidden></section>
 
       <!-- Main Split Workspace (40% Editor / 60% Document) -->
       <div id="split-container">
@@ -398,64 +515,6 @@
       </div>
       <div class="dialog-foot">
         <button class="btn btn-sm" type="button" data-close-dialog="privacy-dialog">Understood</button>
-      </div>
-    </div>
-  </div>
-
-  <!-- Subtle Workspace Launch Hub (pops up when entering workspace) -->
-  <div class="dialog-backdrop launcher-backdrop" id="workspace-launcher" hidden role="dialog" aria-modal="true" aria-labelledby="launcher-title">
-    <div class="dialog launcher-dialog">
-      <div class="launcher-head">
-        <div class="launcher-brand">
-          <img src="favicon.svg" width="34" height="34" alt="" class="launcher-logo">
-          <div>
-            <h2 id="launcher-title">Workspace<span class="dot">.</span></h2>
-            <p>Start fresh or pick up where you left off.</p>
-          </div>
-        </div>
-        <button class="btn btn-ghost btn-icon btn-xs" type="button" data-close-dialog="workspace-launcher" aria-label="Close">
-          <svg class="ico ico-sm" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg>
-        </button>
-      </div>
-
-      <div class="launcher-actions">
-        <button class="launcher-card is-primary" type="button" id="launch-new-btn">
-          <div class="launcher-card-ico">
-            <svg class="ico" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>
-          </div>
-          <div class="launcher-card-copy">
-            <strong>New blank note</strong>
-            <span>Paste AI content, edit, and export as PDF</span>
-          </div>
-          <span class="launcher-arrow" aria-hidden="true">→</span>
-        </button>
-
-        <button class="launcher-card" type="button" id="launch-continue-btn" hidden>
-          <div class="launcher-card-ico">
-            <svg class="ico" viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M8 13h8M8 17h5"/></svg>
-          </div>
-          <div class="launcher-card-copy">
-            <strong id="launch-continue-title">Continue current draft</strong>
-            <span id="launch-continue-meta">Resume editing</span>
-          </div>
-          <span class="launcher-arrow" aria-hidden="true">→</span>
-        </button>
-      </div>
-
-      <div class="launcher-recent" id="launcher-recent-wrap">
-        <div class="launcher-recent-head">
-          <span class="mono-label">Recent notes</span>
-          <input type="search" id="launcher-search" class="launcher-search" placeholder="Search recent…" aria-label="Search recent notes">
-        </div>
-        <ul class="launcher-recent-list" id="launcher-recent-list"></ul>
-        <p class="launcher-empty" id="launcher-empty" hidden>No saved notes yet.</p>
-      </div>
-
-      <div class="launcher-foot">
-        <button class="launcher-link" type="button" id="launch-duplicate-btn" hidden>Duplicate note</button>
-        <button class="launcher-link" type="button" id="launch-sample-btn">Try sample report</button>
-        <button class="launcher-link" type="button" id="launch-bin-btn" hidden>Recovery bin (<span id="launch-bin-count">0</span>)</button>
-        <button class="launcher-link" type="button" data-close-dialog="workspace-launcher">Dismiss</button>
       </div>
     </div>
   </div>

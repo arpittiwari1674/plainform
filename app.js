@@ -3234,6 +3234,7 @@ ${clone.outerHTML}
     const q = store.persistence.searchQuery.trim().toLowerCase();
     if (dom.noteCount) dom.noteCount.textContent = String(store.persistence.notes.length);
     if (dom.binCount) dom.binCount.textContent = String(store.persistence.trash.length);
+    if (store.ui.railTab === 'recent') renderRecentList();
     dom.noteList.innerHTML = '';
 
     const matchNote = n => !q || (n.title || '').toLowerCase().includes(q) || (n.source || '').toLowerCase().includes(q) || getFolderPath(n.folderId).toLowerCase().includes(q);
@@ -3268,7 +3269,7 @@ ${clone.outerHTML}
 
     const appendNoteRow = (note, depth) => {
       const row = document.createElement('div');
-      row.className = `tree-row note-item${note.id === store.persistence.currentNoteId && !store.persistence.activeFolderId ? ' active' : ''}`;
+      row.className = `tree-row note-item${note.id === store.persistence.currentNoteId ? ' active' : ''}`;
       row.style.setProperty('--depth', String(depth));
       row.draggable = true;
       row.dataset.noteId = note.id;
@@ -3291,7 +3292,7 @@ ${clone.outerHTML}
       const startRename = () => beginInlineRename(title, note.title || 'Untitled document', next => renameNoteById(note.id, next));
       openBtn.addEventListener('click', () => {
         clearTimeout(clickTimer);
-        clickTimer = setTimeout(() => { closeFolderView(); openSavedNote(note.id); }, 210);
+        clickTimer = setTimeout(() => { openSavedNote(note.id); }, 210);
       });
       title.addEventListener('dblclick', e => {
         e.preventDefault(); e.stopPropagation();
@@ -3354,9 +3355,8 @@ ${clone.outerHTML}
 
         const childFolders = store.persistence.folders.filter(f => (f.parentId || null) === folder.id);
         const isOpen = q ? true : store.persistence.openFolderIds.has(folder.id);
-        const isActive = store.persistence.activeFolderId === folder.id;
         const row = document.createElement('div');
-        row.className = `tree-row${isActive ? ' active' : ''}`;
+        row.className = 'tree-row';
         row.style.setProperty('--depth', String(depth));
         row.draggable = true;
         row.dataset.folderId = folder.id;
@@ -3379,18 +3379,19 @@ ${clone.outerHTML}
         const fBtn = document.createElement('button');
         fBtn.type = 'button';
         fBtn.className = 'tree-label-btn';
-        fBtn.innerHTML = isActive || isOpen ? SVG_FOLDER_OPEN : SVG_FOLDER_CLOSED;
+        fBtn.setAttribute('aria-expanded', String(isOpen));
+        fBtn.innerHTML = isOpen ? SVG_FOLDER_OPEN : SVG_FOLDER_CLOSED;
         const fname = document.createElement('span');
         fname.className = 'tree-label';
         fname.textContent = folder.name;
-        fname.title = `${folder.name} (double-click or F2 to rename)`;
+        fname.title = `${folder.name} (click to ${isOpen ? 'collapse' : 'expand'}, double-click or F2 to rename)`;
         fBtn.append(fname);
 
         let fClickTimer = null;
         const startFolderRename = () => beginInlineRename(fname, folder.name, next => renameFolderById(folder.id, next));
         fBtn.addEventListener('click', () => {
           clearTimeout(fClickTimer);
-          fClickTimer = setTimeout(() => openFolderView(folder.id), 210);
+          fClickTimer = setTimeout(() => toggleFolderOpen(folder.id), 210);
         });
         fname.addEventListener('dblclick', e => {
           e.preventDefault(); e.stopPropagation();
@@ -3399,6 +3400,19 @@ ${clone.outerHTML}
         });
         fBtn.addEventListener('keydown', e => {
           if (e.key === 'F2') { e.preventDefault(); startFolderRename(); }
+        });
+
+        const addHereBtn = document.createElement('button');
+        addHereBtn.type = 'button';
+        addHereBtn.className = 'tree-add-btn';
+        addHereBtn.innerHTML = '<svg class="ico ico-sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>';
+        addHereBtn.title = `New note in ${folder.name}`;
+        addHereBtn.setAttribute('aria-label', `New note in ${folder.name}`);
+        addHereBtn.addEventListener('click', e => {
+          e.stopPropagation();
+          store.persistence.openFolderIds.add(folder.id);
+          savePrefs();
+          startNewNote(folder.id);
         });
 
         const cnt = document.createElement('span');
@@ -3426,11 +3440,20 @@ ${clone.outerHTML}
           canAcceptFolder: dragId => canMoveFolder(dragId, folder.id)
         });
 
-        row.append(chev, fBtn, cnt, moreBtn);
+        row.append(chev, fBtn, cnt, addHereBtn, moreBtn);
         dom.noteList.append(row);
 
-        if (isOpen && childFolders.length) {
+        if (isOpen) {
           appendFolderBranch(folder.id, depth + 1);
+          const folderNotes = filteredNotes.filter(n => (n.folderId || null) === folder.id);
+          folderNotes.forEach(n => appendNoteRow(n, depth + 1));
+          if (!childFolders.length && !folderNotes.length && !q) {
+            const emptyHint = document.createElement('div');
+            emptyHint.className = 'cgpt-empty-sec';
+            emptyHint.style.paddingLeft = `${28 + (depth + 1) * 14}px`;
+            emptyHint.textContent = 'No notes yet — click + to add one.';
+            dom.noteList.append(emptyHint);
+          }
         }
       });
     };
@@ -3456,7 +3479,15 @@ ${clone.outerHTML}
     nLbl.className = 'cgpt-sec-toggle';
     nLbl.style.cursor = 'default';
     nLbl.textContent = 'Files';
-    nHead.append(nLbl);
+    const nAdd = document.createElement('button');
+    nAdd.type = 'button';
+    nAdd.className = 'tree-add-btn';
+    nAdd.id = 'files-new-note-btn';
+    nAdd.innerHTML = '<svg class="ico ico-sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>';
+    nAdd.title = 'New note outside folders';
+    nAdd.setAttribute('aria-label', 'New note outside folders');
+    nAdd.addEventListener('click', e => { e.stopPropagation(); startNewNote(null); });
+    nHead.append(nLbl, nAdd);
     makeDropHandlers(nHead, {
       onDropNote: noteId => moveNoteToFolder(noteId, null),
       onDropFolder: folderId => moveFolder(folderId, null),
@@ -3739,16 +3770,24 @@ ${clone.outerHTML}
   }
 
   function setRailTab(tab) {
-    store.ui.railTab = tab === 'bin' ? 'bin' : 'notes';
+    store.ui.railTab = tab === 'bin' ? 'bin' : tab === 'recent' ? 'recent' : 'notes';
     const isBin = store.ui.railTab === 'bin';
-    dom.noteList.hidden = isBin;
+    const isRecent = store.ui.railTab === 'recent';
+    document.querySelectorAll('[data-rail-tab]').forEach(btn => {
+      const on = btn.dataset.railTab === store.ui.railTab;
+      btn.setAttribute('aria-selected', String(on));
+      btn.setAttribute('aria-pressed', String(on));
+    });
+    dom.noteList.hidden = isBin || isRecent;
+    if ($('recent-list')) $('recent-list').hidden = !isRecent;
     dom.binList.hidden = !isBin;
     if ($('rail-notes-actions')) $('rail-notes-actions').hidden = isBin;
     if ($('rail-bin-foot')) $('rail-bin-foot').hidden = !isBin;
     if ($('rail-bin-btn')) $('rail-bin-btn').setAttribute('aria-pressed', String(isBin));
     if ($('empty-bin-btn')) $('empty-bin-btn').disabled = store.persistence.trash.length === 0;
-    if ($('rail-heading')) $('rail-heading').textContent = isBin ? 'Recovery bin' : 'Library';
+    if ($('rail-heading')) $('rail-heading').textContent = isBin ? 'Recovery bin' : isRecent ? 'Recent' : 'Library';
     if (isBin) renderBinList();
+    else if (isRecent) renderRecentList();
     else renderNoteList();
   }
 
@@ -4296,21 +4335,56 @@ ${clone.outerHTML}
     });
   }
 
-  function enterWorkspace(withSample = false) {
+  async function enterWorkspace(withSample = false) {
     store.ui.inWorkspace = true;
     const hadUnsaved = store.persistence.dirty && hasNoteContent();
     dom.app.hidden = false;
     dom.cover.classList.add('is-leaving');
-    setTimeout(async () => {
-      dom.cover.hidden = true;
-      updatePageEstimate();
-      if (withSample) {
+
+    if (withSample) {
+      setTimeout(async () => {
+        dom.cover.hidden = true;
+        updatePageEstimate();
         await loadSampleDocument({ forceConfirm: hadUnsaved });
         dom.ta.focus({ preventScroll: true });
-      } else {
-        openWorkspaceLauncher();
-      }
-    }, REDUCED_MOTION ? 0 : 260);
+      }, REDUCED_MOTION ? 0 : 240);
+      return;
+    }
+
+    // ChatGPT-style entry: save any unsaved non-empty draft so it appears in the sidebar,
+    // then open straight to a blank new note (never creating a file until you type!).
+    if (hadUnsaved) {
+      await saveCurrentNote({ silent: true });
+    }
+    clearTimeout(draftTimer);
+    store.editor.pendingFolderId = null;
+    store.persistence.activeFolderId = null;
+    store.persistence.currentNoteId = null;
+    store.editor.title = '';
+    store.editor.titleLocked = false;
+    store.editor.source = '';
+    store.editor.resetPoint = null;
+    store.persistence.dirty = false;
+    dom.docName.value = '';
+    dom.ta.value = '';
+    store.assets.map.clear();
+    store.editor.lastSavedSignature = currentSignature();
+    resetHistory('');
+    renderAssetStrip();
+    setRailTab('notes');
+    renderNoteList();
+    renderRecentList();
+    updateHeaderNoteButtons();
+    setSaveStatus('saved', 'Saved');
+    renderDocument();
+    // Open sidebar on desktop, closed by default on phones
+    setRailOpen(window.innerWidth > 860);
+
+    setTimeout(() => {
+      dom.cover.hidden = true;
+      updatePageEstimate();
+      dom.ta.focus({ preventScroll: true });
+    }, REDUCED_MOTION ? 0 : 240);
   }
 
   function returnToCover() {
@@ -4323,7 +4397,23 @@ ${clone.outerHTML}
 
   /* Landing page transformation replay & narrative */
   function playTransformation() {
-    // Side-by-side preview is always crisp and immediately readable.
+    const frame = $('transform-frame');
+    if (!frame) return;
+    const spans = [...document.querySelectorAll('#t-phases span')];
+    frame.classList.remove('is-playing', 'is-settled');
+    void frame.offsetWidth;
+    if (REDUCED_MOTION) {
+      frame.classList.add('is-settled');
+      spans.forEach((s, i) => s.classList.toggle('on', i === 3));
+      return;
+    }
+    frame.classList.add('is-playing');
+    [0, 420, 950, 1650].forEach((ms, idx) => {
+      setTimeout(() => {
+        spans.forEach((s, i) => s.classList.toggle('on', i === idx));
+        if (idx === 3) frame.classList.add('is-settled');
+      }, ms);
+    });
   }
 
   const STAGE_ITEMS = [
@@ -4475,7 +4565,11 @@ ${clone.outerHTML}
     $('rail-bin-btn')?.addEventListener('click', () => {
       setRailTab(store.ui.railTab === 'bin' ? 'notes' : 'bin');
     });
-    $('ws-recent-btn').addEventListener('click', openWorkspaceLauncher);
+    $('ws-recent-btn').addEventListener('click', () => {
+      setRailTab('recent');
+      setRailOpen(true);
+      setTimeout(() => dom.noteSearch?.focus(), 60);
+    });
     $('editor-more-btn')?.addEventListener('click', e => {
       e.stopPropagation();
       const pop = $('editor-more-popover');
@@ -4491,31 +4585,6 @@ ${clone.outerHTML}
       closeAllPopovers();
       pop.hidden = !willOpen;
       $('export-menu-btn').setAttribute('aria-expanded', String(willOpen));
-    });
-
-    // Workspace Launch Hub actions
-    $('launch-new-btn').addEventListener('click', () => {
-      closeDialog('workspace-launcher');
-      startNewNote();
-    });
-    $('launch-continue-btn').addEventListener('click', () => {
-      closeDialog('workspace-launcher');
-      dom.ta.focus();
-    });
-    $('launch-duplicate-btn').addEventListener('click', async () => {
-      closeDialog('workspace-launcher');
-      await duplicateNote();
-    });
-    $('launcher-search').addEventListener('input', e => renderLauncherRecentList(e.target.value));
-    $('launch-sample-btn').addEventListener('click', async () => {
-      closeDialog('workspace-launcher');
-      const loaded = await loadSampleDocument();
-      if (loaded) dom.ta.focus();
-    });
-    $('launch-bin-btn').addEventListener('click', () => {
-      closeDialog('workspace-launcher');
-      setRailTab('bin');
-      setRailOpen(true);
     });
     dom.noteSearch.addEventListener('input', e => {
       store.persistence.searchQuery = e.target.value;
