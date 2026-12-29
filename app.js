@@ -2855,7 +2855,24 @@ ${clone.outerHTML}
     notify('New note ready');
   }
 
-  function loadSampleDocument() {
+  async function loadSampleDocument({ forceConfirm = false } = {}) {
+    if ((store.persistence.dirty || forceConfirm) && hasNoteContent()) {
+      const choice = await confirmAction({
+        title: 'Load sample document?',
+        message: 'Your current document has unsaved edits.',
+        buttons: [
+          { label: 'Cancel', value: 'cancel' },
+          { label: 'Discard', value: 'discard', variant: 'btn-danger' },
+          { label: 'Save first', value: 'save', variant: 'btn-accent' }
+        ]
+      });
+      if (choice === 'cancel') return false;
+      if (choice === 'save') {
+        const saved = await saveCurrentNote();
+        if (!saved) return false;
+      }
+    }
+    clearTimeout(draftTimer);
     store.persistence.currentNoteId = null;
     store.editor.title = SAMPLE_TITLE;
     store.editor.source = SAMPLE_SOURCE;
@@ -2868,9 +2885,11 @@ ${clone.outerHTML}
     resetHistory(SAMPLE_SOURCE);
     store.persistence.dirty = true;
     renderNoteList();
+    updateHeaderNoteButtons();
     renderDocument();
     scheduleDraftSave();
     notify('Business study sample loaded.');
+    return true;
   }
 
   /* 13. UI WIRING, SPLITTER, SHORTCUTS & LANDING CHOREOGRAPHY
@@ -2980,15 +2999,18 @@ ${clone.outerHTML}
 
   function enterWorkspace(withSample = false) {
     store.ui.inWorkspace = true;
-    if (withSample) loadSampleDocument();
+    const hadUnsaved = store.persistence.dirty && hasNoteContent();
     dom.app.hidden = false;
     dom.cover.classList.add('is-leaving');
-    const showLauncher = !withSample;
-    setTimeout(() => {
+    setTimeout(async () => {
       dom.cover.hidden = true;
       updatePageEstimate();
-      if (showLauncher) openWorkspaceLauncher();
-      else dom.ta.focus({ preventScroll: true });
+      if (withSample) {
+        await loadSampleDocument({ forceConfirm: hadUnsaved });
+        dom.ta.focus({ preventScroll: true });
+      } else {
+        openWorkspaceLauncher();
+      }
     }, REDUCED_MOTION ? 0 : 260);
   }
 
@@ -3186,10 +3208,10 @@ ${clone.outerHTML}
       await duplicateNote();
     });
     $('launcher-search').addEventListener('input', e => renderLauncherRecentList(e.target.value));
-    $('launch-sample-btn').addEventListener('click', () => {
+    $('launch-sample-btn').addEventListener('click', async () => {
       closeDialog('workspace-launcher');
-      loadSampleDocument();
-      dom.ta.focus();
+      const loaded = await loadSampleDocument();
+      if (loaded) dom.ta.focus();
     });
     $('launch-bin-btn').addEventListener('click', () => {
       closeDialog('workspace-launcher');
@@ -3341,7 +3363,6 @@ ${clone.outerHTML}
       });
     });
     $('sample-btn').addEventListener('click', () => {
-      pushHistory(store.editor.source);
       loadSampleDocument();
     });
     $('clear-btn').addEventListener('click', () => {
