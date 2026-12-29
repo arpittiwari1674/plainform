@@ -310,29 +310,37 @@ For any real line integral:
           <div class="rail-actions" id="rail-notes-actions">
             <button class="btn btn-accent btn-sm" id="save-btn" type="button" title="Save current note (Ctrl+S)">
               <svg class="ico ico-sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><path d="M17 21v-8H7v8M7 3v5h8"/></svg>
-              <span>Save note</span>
+              <span>Save</span>
+            </button>
+            <button class="btn btn-sm" id="new-folder-btn" type="button" title="Create folder" aria-label="Create folder">
+              <svg class="ico ico-sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/><path d="M12 10v6M9 13h6"/></svg>
+              <span>Folder</span>
             </button>
             <button class="btn btn-sm btn-icon" id="new-btn" type="button" title="New note (Ctrl+N)" aria-label="New note">
               <svg class="ico ico-sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
             </button>
           </div>
 
-          <div class="rail-search" id="rail-search-wrap" hidden>
-            <input type="search" id="note-search" placeholder="Search saved notes…" aria-label="Search saved notes">
+          <div class="rail-search" id="rail-search-wrap">
+            <input type="search" id="note-search" placeholder="Search files &amp; folders…" aria-label="Search files and folders">
           </div>
 
-          <ul id="note-list" aria-label="Saved notes list"></ul>
+          <div id="note-list" class="explorer-tree" role="tree" aria-label="File explorer"></div>
           <ul id="bin-list" aria-label="Recovery bin list" hidden></ul>
 
           <div class="rail-foot">
-            <div id="rail-notes-foot" style="display:grid;grid-template-columns:1fr 1fr;gap:6px">
+            <div id="rail-notes-foot" class="rail-foot-grid">
               <button class="btn btn-xs" id="export-all-btn" type="button" title="Download all saved notes as plain text">Export .txt</button>
-              <button class="btn btn-xs" id="backup-json-btn" type="button" title="Download JSON backup with images">Backup</button>
+              <button class="btn btn-xs" id="backup-json-btn" type="button" title="Download JSON backup of notes, folders and images">Backup</button>
+              <label class="btn btn-xs" style="cursor:pointer" title="Restore backup as copies (never overwrites)">
+                <span>Restore</span>
+                <input id="restore-json-input" type="file" accept="application/json,.json" hidden>
+              </label>
             </div>
             <div id="rail-bin-foot" hidden>
               <button class="btn btn-xs btn-danger" id="empty-bin-btn" type="button" style="width:100%">Empty recovery bin</button>
             </div>
-            <p class="rail-storage" id="storage-info">Stored locally in IndexedDB.</p>
+            <p class="rail-storage" id="storage-info">Stored in browser (clearing site data removes notes).</p>
           </div>
         </div>
       </aside>
