@@ -3039,7 +3039,7 @@ ${clone.outerHTML}
       setTimeout(() => veil.remove(), 460);
     };
     veil.addEventListener('click', dismiss, { once: true });
-    setTimeout(dismiss, 1020);
+    setTimeout(dismiss, 1420);
   }
 
   async function boot() {

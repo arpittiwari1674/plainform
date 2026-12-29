@@ -1,24 +1,70 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
   <defs>
-    <linearGradient id="pf-bg" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0%" stop-color="#141418"/>
-      <stop offset="100%" stop-color="#09090B"/>
+    <!-- Deep satin obsidian surface -->
+    <linearGradient id="pf-tile" x1="0.15" y1="0" x2="0.85" y2="1">
+      <stop offset="0%" stop-color="#1A1A20"/>
+      <stop offset="45%" stop-color="#0E0E11"/>
+      <stop offset="100%" stop-color="#070709"/>
     </linearGradient>
-    <linearGradient id="pf-ring" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0%" stop-color="#E4D2AA" stop-opacity="0.52"/>
-      <stop offset="100%" stop-color="#C6A86B" stop-opacity="0.16"/>
+    <!-- Subtle warm upper-left illumination -->
+    <radialGradient id="pf-sheen" cx="0.28" cy="0.18" r="0.72">
+      <stop offset="0%" stop-color="#E4D2AA" stop-opacity="0.14"/>
+      <stop offset="50%" stop-color="#C6A86B" stop-opacity="0.03"/>
+      <stop offset="100%" stop-color="#000000" stop-opacity="0"/>
+    </radialGradient>
+    <!-- Brushed champagne-gold bezel -->
+    <linearGradient id="pf-bezel" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#F0E3C6" stop-opacity="0.76"/>
+      <stop offset="38%" stop-color="#C6A86B" stop-opacity="0.44"/>
+      <stop offset="72%" stop-color="#755C2D" stop-opacity="0.32"/>
+      <stop offset="100%" stop-color="#E4D2AA" stop-opacity="0.56"/>
+    </linearGradient>
+    <!-- Metallic champagne gold (restrained, matte satin) -->
+    <linearGradient id="pf-gold" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#EFE1C2"/>
+      <stop offset="52%" stop-color="#C6A86B"/>
+      <stop offset="100%" stop-color="#9A7C42"/>
+    </linearGradient>
+    <!-- Warm archival ivory -->
+    <linearGradient id="pf-ivory" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#FAF7F0"/>
+      <stop offset="100%" stop-color="#DCD6C9"/>
     </linearGradient>
   </defs>
-  <!-- Dark rounded square tile -->
-  <rect x="8" y="8" width="496" height="496" rx="112" fill="url(#pf-bg)" stroke="url(#pf-ring)" stroke-width="10"/>
-  <!-- Editorial serif "P" -->
-  <text x="232" y="366"
-    font-family="Georgia, 'Times New Roman', serif"
-    font-size="332"
-    font-weight="400"
-    fill="#F2F0EB"
-    text-anchor="middle"
-    letter-spacing="-8">P</text>
-  <!-- Signature champagne-gold period -->
-  <circle cx="372" cy="342" r="28" fill="#C6A86B"/>
+
+  <!-- Obsidian squircle tile -->
+  <rect x="16" y="16" width="480" height="480" rx="112" fill="url(#pf-tile)"/>
+  <rect x="16" y="16" width="480" height="480" rx="112" fill="url(#pf-sheen)"/>
+  <rect x="16" y="16" width="480" height="480" rx="112" fill="none" stroke="url(#pf-bezel)" stroke-width="7"/>
+  <rect x="38" y="38" width="436" height="436" rx="92" fill="none" stroke="rgba(255,255,255,0.05)" stroke-width="2"/>
+
+  <!-- Unified sculptural P + refined sheet emblem -->
+  <!-- Subtle gold backing page plate (offset cleanly behind the stem, representing "raw -> refined") -->
+  <rect x="122" y="114" width="222" height="284" rx="16" fill="none" stroke="url(#pf-gold)" stroke-width="5" opacity="0.34"/>
+  <!-- Diagonal folded edge cut in top-right of backing frame -->
+  <path d="M294 114 L344 164 L294 164 Z" fill="url(#pf-gold)" opacity="0.24"/>
+
+  <!-- Foreground crisp ivory "P" built from one continuous harmonious path -->
+  <path fill="url(#pf-ivory)" fill-rule="evenodd" d="
+    M 164 148
+    L 280 148
+    C 340 148 378 182 378 232
+    C 378 282 340 316 280 316
+    L 216 316
+    L 216 392
+    L 164 392
+    Z
+    M 216 196
+    L 216 268
+    L 276 268
+    C 308 268 326 254 326 232
+    C 326 210 308 196 276 196
+    Z
+  "/>
+
+  <!-- Precision champagne-gold inner rule accent along the P counter bottom -->
+  <line x1="216" y1="268" x2="278" y2="268" stroke="url(#pf-gold)" stroke-width="5.5" opacity="0.9"/>
+
+  <!-- Signature matte champagne-gold period (precision anchor at baseline) -->
+  <circle cx="354" cy="368" r="24" fill="url(#pf-gold)"/>
 </svg>
