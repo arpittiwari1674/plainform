@@ -2608,6 +2608,134 @@ ${clone.outerHTML}
     return total;
   }
 
+  /* Ordering Helpers — Library uses user order; editing never moves a file; Recent uses updatedAt */
+  function sortFoldersByOrder(list) {
+    return [...list].sort((a, b) => {
+      const ao = typeof a.order === 'number' ? a.order : Number.POSITIVE_INFINITY;
+      const bo = typeof b.order === 'number' ? b.order : Number.POSITIVE_INFINITY;
+      if (ao !== bo) return ao - bo;
+      return (a.name || '').localeCompare(b.name || '');
+    });
+  }
+  function sortNotesByOrder(list) {
+    return [...list].sort((a, b) => {
+      const ao = typeof a.order === 'number' ? a.order : Number.POSITIVE_INFINITY;
+      const bo = typeof b.order === 'number' ? b.order : Number.POSITIVE_INFINITY;
+      if (ao !== bo) return ao - bo;
+      return (b.updatedAt || 0) - (a.updatedAt || 0);
+    });
+  }
+  function nextTopOrder(siblings) {
+    const nums = siblings.map(x => x.order).filter(v => typeof v === 'number' && Number.isFinite(v));
+    return nums.length ? Math.min(...nums) - 1 : 0;
+  }
+  async function commitNoteUpdates(updatedList) {
+    if (!updatedList.length) return true;
+    if (store.persistence.storageMode === 'indexeddb') {
+      try {
+        for (const n of updatedList) await idbOp('notes', 'readwrite', os => os.put(n));
+      } catch {
+        notify('Storage unavailable — could not save order.', { variant: 'error' });
+        return false;
+      }
+    }
+    const byId = new Map(updatedList.map(n => [n.id, n]));
+    store.persistence.notes = store.persistence.notes.map(n => byId.get(n.id) || n);
+    renderNoteList();
+    return true;
+  }
+  async function commitFolderUpdates(updatedList) {
+    if (!updatedList.length) return true;
+    if (store.persistence.storageMode === 'indexeddb') {
+      try {
+        for (const f of updatedList) await idbOp('folders', 'readwrite', os => os.put(f));
+      } catch {
+        notify('Storage unavailable — could not save folder order.', { variant: 'error' });
+        return false;
+      }
+    }
+    const byId = new Map(updatedList.map(f => [f.id, f]));
+    store.persistence.folders = store.persistence.folders.map(f => byId.get(f.id) || f);
+    renderNoteList();
+    return true;
+  }
+  async function reorderNoteRelative(noteId, targetNoteId, position) {
+    if (!noteId || noteId === targetNoteId) return false;
+    const moving = store.persistence.notes.find(n => n.id === noteId);
+    const target = store.persistence.notes.find(n => n.id === targetNoteId);
+    if (!moving || !target) return false;
+    const destFolderId = target.folderId || null;
+    const siblings = sortNotesByOrder(
+      store.persistence.notes.filter(n => (n.folderId || null) === destFolderId && n.id !== noteId)
+    );
+    const idx = siblings.findIndex(n => n.id === targetNoteId);
+    const insertAt = position === 'after' ? idx + 1 : idx;
+    const moved = { ...moving, folderId: destFolderId };
+    siblings.splice(insertAt < 0 ? 0 : insertAt, 0, moved);
+    const updates = siblings.map((n, i) => ({ ...n, order: i }));
+    const ok = await commitNoteUpdates(updates);
+    if (ok && destFolderId) {
+      store.persistence.openFolderIds.add(destFolderId);
+      savePrefs();
+      renderNoteList();
+    }
+    return ok;
+  }
+  async function reorderFolderRelative(folderId, targetFolderId, position) {
+    if (!folderId || folderId === targetFolderId) return false;
+    const moving = store.persistence.folders.find(f => f.id === folderId);
+    const target = store.persistence.folders.find(f => f.id === targetFolderId);
+    if (!moving || !target) return false;
+    const destParentId = target.parentId || null;
+    if ((moving.parentId || null) !== destParentId) {
+      if (!canMoveFolder(folderId, destParentId)) {
+        notify('Cannot move folder there (would create a loop or exceed 3 levels).', { variant: 'error' });
+        return false;
+      }
+      if (folderHasDuplicateSibling(moving.name, destParentId, folderId)) {
+        notify(`A folder named “${moving.name}” already exists there.`, { variant: 'error' });
+        return false;
+      }
+    }
+    const siblings = sortFoldersByOrder(
+      store.persistence.folders.filter(f => (f.parentId || null) === destParentId && f.id !== folderId)
+    );
+    const idx = siblings.findIndex(f => f.id === targetFolderId);
+    const insertAt = position === 'after' ? idx + 1 : idx;
+    const moved = { ...moving, parentId: destParentId };
+    siblings.splice(insertAt < 0 ? 0 : insertAt, 0, moved);
+    const updates = siblings.map((f, i) => ({ ...f, order: i }));
+    const ok = await commitFolderUpdates(updates);
+    if (ok && destParentId) {
+      store.persistence.openFolderIds.add(destParentId);
+      savePrefs();
+      renderNoteList();
+    }
+    return ok;
+  }
+  async function moveNoteStep(noteId, dir) {
+    const note = store.persistence.notes.find(n => n.id === noteId);
+    if (!note) return false;
+    const folderId = note.folderId || null;
+    const siblings = sortNotesByOrder(store.persistence.notes.filter(n => (n.folderId || null) === folderId));
+    const idx = siblings.findIndex(n => n.id === noteId);
+    const nextIdx = idx + dir;
+    if (idx < 0 || nextIdx < 0 || nextIdx >= siblings.length) return false;
+    [siblings[idx], siblings[nextIdx]] = [siblings[nextIdx], siblings[idx]];
+    return commitNoteUpdates(siblings.map((n, i) => ({ ...n, order: i })));
+  }
+  async function moveFolderStep(folderId, dir) {
+    const folder = store.persistence.folders.find(f => f.id === folderId);
+    if (!folder) return false;
+    const parentId = folder.parentId || null;
+    const siblings = sortFoldersByOrder(store.persistence.folders.filter(f => (f.parentId || null) === parentId));
+    const idx = siblings.findIndex(f => f.id === folderId);
+    const nextIdx = idx + dir;
+    if (idx < 0 || nextIdx < 0 || nextIdx >= siblings.length) return false;
+    [siblings[idx], siblings[nextIdx]] = [siblings[nextIdx], siblings[idx]];
+    return commitFolderUpdates(siblings.map((f, i) => ({ ...f, order: i })));
+  }
+
   function toggleFolderOpen(id) {
     if (store.persistence.openFolderIds.has(id)) store.persistence.openFolderIds.delete(id);
     else store.persistence.openFolderIds.add(id);
@@ -2628,10 +2756,12 @@ ${clone.outerHTML}
       return null;
     }
     const now = Date.now();
+    const siblings = store.persistence.folders.filter(f => (f.parentId || null) === pid);
     const folder = {
       id: `f_${now.toString(36)}_${Math.random().toString(36).slice(2, 6)}`,
       name: trimmed,
       parentId: pid,
+      order: nextTopOrder(siblings),
       createdAt: now,
       updatedAt: now
     };
@@ -2724,7 +2854,8 @@ ${clone.outerHTML}
       notify(`A folder named “${folder.name}” already exists in the destination.`, { variant: 'error' });
       return false;
     }
-    const updated = { ...folder, parentId: target, updatedAt: Date.now() };
+    const destSiblings = store.persistence.folders.filter(f => (f.parentId || null) === target && f.id !== id);
+    const updated = { ...folder, parentId: target, order: nextTopOrder(destSiblings), updatedAt: Date.now() };
     if (store.persistence.storageMode === 'indexeddb') {
       try {
         await idbOp('folders', 'readwrite', os => os.put(updated));
@@ -2746,7 +2877,8 @@ ${clone.outerHTML}
     const note = store.persistence.notes.find(n => n.id === noteId);
     if (!note) return false;
     if ((note.folderId || null) === target) return true;
-    const updated = { ...note, folderId: target, updatedAt: Date.now() };
+    const destSiblings = store.persistence.notes.filter(n => (n.folderId || null) === target && n.id !== noteId);
+    const updated = { ...note, folderId: target, order: nextTopOrder(destSiblings) };
     if (store.persistence.storageMode === 'indexeddb') {
       try {
         await idbOp('notes', 'readwrite', os => os.put(updated));
@@ -2830,6 +2962,7 @@ ${clone.outerHTML}
             name: String(f.name).slice(0, 60),
             origParentId: f.parentId || null,
             parentId: null,
+            order: typeof f.order === 'number' ? f.order : undefined,
             createdAt: f.createdAt || now,
             updatedAt: now
           });
@@ -3186,9 +3319,13 @@ ${clone.outerHTML}
   }
 
   function buildNoteMenuItems(note, onRename) {
+    const siblings = sortNotesByOrder(store.persistence.notes.filter(n => (n.folderId || null) === (note.folderId || null)));
+    const idx = siblings.findIndex(n => n.id === note.id);
     return [
       { label: 'Rename', hint: 'F2', onClick: onRename },
       { label: 'Duplicate', hint: 'Name (copy)', onClick: () => duplicateNote(note) },
+      { label: 'Move up', disabled: idx <= 0, onClick: () => moveNoteStep(note.id, -1) },
+      { label: 'Move down', disabled: idx < 0 || idx >= siblings.length - 1, onClick: () => moveNoteStep(note.id, 1) },
       { label: 'Move to…', hint: '▸', submenu: () => [
         { head: 'Move file to' },
         ...store.persistence.folders
@@ -3211,12 +3348,16 @@ ${clone.outerHTML}
   }
 
   function buildFolderMenuItems(folder, onRename, curDepth) {
+    const siblings = sortFoldersByOrder(store.persistence.folders.filter(f => (f.parentId || null) === (folder.parentId || null)));
+    const idx = siblings.findIndex(f => f.id === folder.id);
     return [
       { label: 'New note here', onClick: async () => { closeFolderView(); await startNewNote(folder.id); } },
       { label: 'New subfolder', hint: curDepth >= CONFIG.maxFolderDepth ? 'L3 max' : '', disabled: curDepth >= CONFIG.maxFolderDepth, onClick: () => promptCreateFolder(folder.id) },
       { sep: true },
       { label: 'Rename', hint: 'F2', onClick: onRename },
       { label: 'Duplicate', hint: 'with notes', onClick: () => duplicateFolderById(folder.id) },
+      { label: 'Move up', disabled: idx <= 0, onClick: () => moveFolderStep(folder.id, -1) },
+      { label: 'Move down', disabled: idx < 0 || idx >= siblings.length - 1, onClick: () => moveFolderStep(folder.id, 1) },
       { label: 'Move to…', hint: '▸', submenu: () => [
         { head: 'Move folder to' },
         ...store.persistence.folders
@@ -3246,31 +3387,67 @@ ${clone.outerHTML}
     dom.noteList.innerHTML = '';
 
     const matchNote = n => !q || (n.title || '').toLowerCase().includes(q) || (n.source || '').toLowerCase().includes(q) || getFolderPath(n.folderId).toLowerCase().includes(q);
-    const sortedNotes = [...store.persistence.notes].sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
+    const sortedNotes = sortNotesByOrder(store.persistence.notes);
     const filteredNotes = sortedNotes.filter(matchNote);
 
-    const makeDropHandlers = (row, { onDropNote, onDropFolder, canAcceptFolder }) => {
+    const clearDropClasses = el => el.classList.remove('is-drop-target', 'is-drop-before', 'is-drop-after', 'is-drop-invalid');
+
+    const makeDropHandlers = (row, { onDropNote, onDropFolder, canAcceptFolder, allowBeforeAfter = false, onDropNoteAt = null, onDropFolderAt = null }) => {
+      let dropZone = 'inside';
       row.addEventListener('dragover', e => {
         const types = [...(e.dataTransfer?.types || [])];
-        if (!types.includes('application/x-plainform-note') && !types.includes('application/x-plainform-folder')) return;
+        const isNoteDrag = types.includes('application/x-plainform-note');
+        const isFolderDrag = types.includes('application/x-plainform-folder');
+        if (!isNoteDrag && !isFolderDrag) return;
         e.preventDefault();
-        row.classList.add('is-drop-target');
+        clearDropClasses(row);
+        if (allowBeforeAfter) {
+          const rect = row.getBoundingClientRect();
+          const rel = (e.clientY - rect.top) / (rect.height || 1);
+          if (isFolderDrag && onDropFolderAt && onDropNote) {
+            // Folder row: top 28% = before, bottom 28% = after, middle = inside (subfolder)
+            dropZone = rel < 0.28 ? 'before' : rel > 0.72 ? 'after' : 'inside';
+          } else if (isNoteDrag && onDropNoteAt) {
+            // Note row: top 50% = before, bottom 50% = after
+            dropZone = rel < 0.5 ? 'before' : 'after';
+          } else if (isFolderDrag && onDropFolderAt) {
+            dropZone = rel < 0.5 ? 'before' : 'after';
+          } else {
+            dropZone = 'inside';
+          }
+        } else {
+          dropZone = 'inside';
+        }
+        if (dropZone === 'before') row.classList.add('is-drop-before');
+        else if (dropZone === 'after') row.classList.add('is-drop-after');
+        else row.classList.add('is-drop-target');
       });
-      row.addEventListener('dragleave', () => row.classList.remove('is-drop-target', 'is-drop-invalid'));
+      row.addEventListener('dragleave', () => clearDropClasses(row));
       row.addEventListener('drop', async e => {
-        row.classList.remove('is-drop-target', 'is-drop-invalid');
+        const zone = dropZone;
+        clearDropClasses(row);
         const noteId = e.dataTransfer?.getData('application/x-plainform-note');
         const folderId = e.dataTransfer?.getData('application/x-plainform-folder');
-        if (noteId && onDropNote) {
-          e.preventDefault();
-          await onDropNote(noteId);
-        } else if (folderId && onDropFolder) {
-          e.preventDefault();
-          if (canAcceptFolder && !canAcceptFolder(folderId)) {
-            notify('Cannot move folder there (loop or exceeds 3 levels).', { variant: 'error' });
-            return;
+        if (noteId) {
+          if ((zone === 'before' || zone === 'after') && onDropNoteAt) {
+            e.preventDefault();
+            await onDropNoteAt(noteId, zone);
+          } else if (onDropNote) {
+            e.preventDefault();
+            await onDropNote(noteId);
           }
-          await onDropFolder(folderId);
+        } else if (folderId) {
+          if ((zone === 'before' || zone === 'after') && onDropFolderAt) {
+            e.preventDefault();
+            await onDropFolderAt(folderId, zone);
+          } else if (onDropFolder) {
+            e.preventDefault();
+            if (canAcceptFolder && !canAcceptFolder(folderId)) {
+              notify('Cannot move folder there (loop or exceeds 3 levels).', { variant: 'error' });
+              return;
+            }
+            await onDropFolder(folderId);
+          }
         }
       });
     };
@@ -3284,6 +3461,13 @@ ${clone.outerHTML}
       row.addEventListener('dragstart', e => {
         e.dataTransfer.setData('application/x-plainform-note', note.id);
         e.dataTransfer.effectAllowed = 'move';
+        row.classList.add('is-dragging');
+      });
+      row.addEventListener('dragend', () => row.classList.remove('is-dragging'));
+
+      makeDropHandlers(row, {
+        allowBeforeAfter: true,
+        onDropNoteAt: (dragNoteId, zone) => reorderNoteRelative(dragNoteId, note.id, zone)
       });
 
       const openBtn = document.createElement('button');
@@ -3363,9 +3547,9 @@ ${clone.outerHTML}
     dom.noteList.append(fHead);
 
     const appendFolderBranch = (parentId, depth, container = dom.noteList) => {
-      const children = store.persistence.folders
-        .filter(f => (f.parentId || null) === parentId)
-        .sort((a, b) => a.name.localeCompare(b.name));
+      const children = sortFoldersByOrder(
+        store.persistence.folders.filter(f => (f.parentId || null) === parentId)
+      );
 
       children.forEach(folder => {
         const hasMatch = !q || folder.name.toLowerCase().includes(q) ||
@@ -3382,7 +3566,9 @@ ${clone.outerHTML}
         row.addEventListener('dragstart', e => {
           e.dataTransfer.setData('application/x-plainform-folder', folder.id);
           e.dataTransfer.effectAllowed = 'move';
+          row.classList.add('is-dragging');
         });
+        row.addEventListener('dragend', () => row.classList.remove('is-dragging'));
 
         const chev = document.createElement('button');
         chev.type = 'button';
@@ -3450,8 +3636,10 @@ ${clone.outerHTML}
         });
 
         makeDropHandlers(row, {
+          allowBeforeAfter: true,
           onDropNote: noteId => moveNoteToFolder(noteId, folder.id),
           onDropFolder: dragId => moveFolder(dragId, folder.id),
+          onDropFolderAt: (dragId, zone) => reorderFolderRelative(dragId, folder.id, zone),
           canAcceptFolder: dragId => canMoveFolder(dragId, folder.id)
         });
 
@@ -3539,11 +3727,14 @@ ${clone.outerHTML}
     const id = store.persistence.currentNoteId || `n_${now}_${Math.random().toString(36).slice(2, 6)}`;
     const existing = store.persistence.notes.find(n => n.id === id);
     const title = store.editor.title.trim() || deriveTitle(src);
+    const targetFolderForOrder = existing ? (existing.folderId || null) : (store.editor.pendingFolderId || null);
+    const sameFolderNotes = store.persistence.notes.filter(n => (n.folderId || null) === targetFolderForOrder && n.id !== id);
     const note = {
       id,
       title,
       titleLocked: store.editor.titleLocked,
-      folderId: existing ? (existing.folderId || null) : (store.editor.pendingFolderId || null),
+      folderId: targetFolderForOrder,
+      order: existing && typeof existing.order === 'number' ? existing.order : nextTopOrder(sameFolderNotes),
       source: src,
       createdAt: existing?.createdAt || now,
       updatedAt: now,
@@ -3610,11 +3801,13 @@ ${clone.outerHTML}
     if (!base) return notify('Nothing to duplicate yet.');
     const now = Date.now();
     const copyTitle = `${(base.title || 'Untitled document').replace(/\s+\(copy(?:\s+\d+)?\)$/i, '')} (copy)`.slice(0, 120);
+    const copySibs = store.persistence.notes.filter(n => (n.folderId || null) === (base.folderId || null));
     const copy = {
       ...base,
       id: `n_${now}_${Math.random().toString(36).slice(2, 6)}`,
       title: copyTitle,
       titleLocked: true,
+      order: nextTopOrder(copySibs),
       createdAt: now,
       updatedAt: now,
       assets: Array.isArray(base.assets) ? base.assets.map(a => ({ ...a })) : [],
@@ -4213,11 +4406,13 @@ ${clone.outerHTML}
 
     const title = nextUntitledName();
     const now = Date.now();
+    const sibs = store.persistence.notes.filter(n => (n.folderId || null) === folderId);
     const note = {
       id: `n_${now}_${Math.random().toString(36).slice(2, 6)}`,
       title,
       titleLocked: false,
       folderId,
+      order: nextTopOrder(sibs),
       source: '',
       createdAt: now,
       updatedAt: now,
