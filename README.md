@@ -8,7 +8,7 @@ Turn messy copied answers from ChatGPT and other AI tools into clean, editable d
 
 <br>
 
-### **[Live Demo → arpittiwari1674.github.io/plainform](https://arpittiwari1674.github.io/plainform/)**
+### **[Launch Plainform →](https://arpittiwari1674.github.io/plainform/)**
 
 [![Live Demo](https://img.shields.io/badge/Live%20Demo-Open%20Plainform-C6A86B?style=for-the-badge&labelColor=141416)](https://arpittiwari1674.github.io/plainform/)
 
