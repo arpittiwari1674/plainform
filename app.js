@@ -922,12 +922,9 @@ Online subscriptions now represent nearly half of total revenue and carry the hi
     s = s.replace(FENCED_OR_INLINE_CODE_RE, m => `@@PF_CODE_${codeKeep.push(m) - 1}@@`);
     s = protectIndentedCode(s, codeKeep, '@@PF_CODE_');
 
-    // Decode common copy entities
+    // Decode common spacing/operator entities while keeping &lt; &gt; &amp; escaped so &lt;b&gt; stays literal text
     s = s.replace(/&#x20;\*\*/g, '** ')
          .replace(/&#x20;|&nbsp;|\u00A0/g, ' ')
-         .replace(/&amp;/g, '&')
-         .replace(/&lt;/g, '<')
-         .replace(/&gt;/g, '>')
          .replace(/&minus;/g, '-')
          .replace(/&times;/g, '×');
 
@@ -1026,8 +1023,13 @@ Online subscriptions now represent nearly half of total revenue and carry the hi
         }
         return keepMath(t, false, isTableRow);
       });
-      // Bare ( \cmd... ) inline math from copied ChatGPT replies
-      l = l.replace(/\(\s*(\\[a-zA-Z]+(?:[^()\n]|\([^()\n]*\))*?)\s*\)/g, (_, t) => keepMath(t, false, isTableRow));
+      // Bare ( \cmd... ) inline math from copied ChatGPT replies (skip prose like "( \n for newline )")
+      l = l.replace(/\(\s*(\\[a-zA-Z]{2,}(?:[^()\n]|\([^()\n]*\))*?)\s*\)/g, (full, t) => {
+        if (!/[=^_{}+*/<>\\]/.test(t.slice(t.indexOf('\\') + 2)) && /\b(?:for|newline|tab|means|with|the|use|and|or)\b/i.test(t)) {
+          return full;
+        }
+        return keepMath(t, false, isTableRow);
+      });
       return l;
     }).join('\n');
 
@@ -4462,8 +4464,11 @@ ${clone.outerHTML}
       pushHistory(prev.source);
       store.editor.source = '';
       dom.ta.value = '';
+      store.assets.map.clear();
       store.persistence.dirty = true;
       pushHistory('');
+      renderAssetStrip();
+      updateHeaderNoteButtons();
       renderDocument();
       scheduleDraftSave();
       dom.ta.focus();
