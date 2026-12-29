@@ -812,11 +812,72 @@ Online subscriptions now represent nearly half of total revenue and carry the hi
     .replace(/>/g, '&gt;')
     .replace(/"/g, '&quot;');
 
+  const FENCED_OR_INLINE_CODE_RE = /```[\s\S]*?```|~~~[\s\S]*?~~~|`[^`\n]+`/g;
+
+  function protectIndentedCode(text, storeArr, prefix) {
+    const lines = text.split('\n');
+    const out = [];
+    let i = 0;
+    const isListItem = l => /^\s*(?:[-*+]|\d+\.)\s+/.test(l);
+    while (i < lines.length) {
+      const prevBlank = i === 0 || !lines[i - 1].trim();
+      if (prevBlank && /^(?: {4}|\t)\S/.test(lines[i])) {
+        const block = [];
+        while (i < lines.length && (/^(?: {4}|\t)/.test(lines[i]) || (!lines[i].trim() && i + 1 < lines.length && /^(?: {4}|\t)/.test(lines[i + 1])))) {
+          block.push(lines[i++]);
+        }
+        // Only treat as indented code if previous non-blank line wasn't a list item
+        let prevNonBlank = out.length - 1;
+        while (prevNonBlank >= 0 && !out[prevNonBlank].trim()) prevNonBlank--;
+        if (prevNonBlank < 0 || !isListItem(out[prevNonBlank])) {
+          out.push(`${prefix}${storeArr.push(block.join('\n')) - 1}@@`);
+          continue;
+        }
+        out.push(...block);
+        continue;
+      }
+      out.push(lines[i++]);
+    }
+    return out.join('\n');
+  }
+
+  function preserveExtraBlankLines(text) {
+    const lines = text.split('\n');
+    const out = [];
+    let blankRun = 0;
+    let prevNonBlank = '';
+    const isListItem = l => /^\s*(?:[-*+]|\d+\.)\s+/.test(l);
+    const isTableRow = l => /^\s*\|.*\|\s*$/.test(l);
+
+    for (const line of lines) {
+      if (!line.trim()) {
+        blankRun++;
+        continue;
+      }
+      if (prevNonBlank && blankRun > 0) {
+        const skipExtra = (isListItem(prevNonBlank) && isListItem(line)) ||
+          (isTableRow(prevNonBlank) && isTableRow(line));
+        out.push('');
+        if (!skipExtra && blankRun >= 2) {
+          for (let k = 0; k < blankRun - 1; k++) {
+            out.push('@@PF_BR@@');
+            out.push('');
+          }
+        }
+      }
+      out.push(line);
+      prevNonBlank = line;
+      blankRun = 0;
+    }
+    return out.join('\n');
+  }
+
   function cleanRaw(input) {
     let s = (input || '').replace(/\r\n/g, '\n');
-    // Protect fenced & inline code blocks from normalization
+    // Protect fenced (``` and ~~~), indented, & inline code blocks from normalization
     const codeKeep = [];
-    s = s.replace(/```[\s\S]*?```|`[^`\n]+`/g, m => `@@PF_CODE_${codeKeep.push(m) - 1}@@`);
+    s = s.replace(FENCED_OR_INLINE_CODE_RE, m => `@@PF_CODE_${codeKeep.push(m) - 1}@@`);
+    s = protectIndentedCode(s, codeKeep, '@@PF_CODE_');
 
     // Decode common copy entities
     s = s.replace(/&#x20;\*\*/g, '** ')
@@ -855,8 +916,8 @@ Online subscriptions now represent nearly half of total revenue and carry the hi
 
     s = s.replace(/(\d)\\\./g, '$1.');
 
-    // Collapse excessive blank lines & trailing spaces
-    s = s.replace(/[ \t]+$/gm, '').replace(/\n{3,}/g, '\n\n');
+    // Trim trailing spaces only — preserve intentional blank lines entered by the user
+    s = s.replace(/[ \t]+$/gm, '');
 
     return s.replace(/@@PF_CODE_(\d+)@@/g, (_, i) => codeKeep[+i]);
   }
@@ -878,7 +939,7 @@ Online subscriptions now represent nearly half of total revenue and carry the hi
     return t;
   }
 
-  function extractParts(rawSrc) {
+  function extractParts(rawSrc, { preserveBlankLines = false } = {}) {
     const math = [];
     const code = [];
     const src = cleanRaw(rawSrc);
@@ -888,11 +949,12 @@ Online subscriptions now represent nearly half of total revenue and carry the hi
       if (!normalized) return '';
       const isBoxed = /^\\boxed\s*\{[\s\S]*\}$/.test(normalized);
       const id = math.push({ tex: normalized, d: display, boxed: isBoxed }) - 1;
-      return display ? `\n\n@@M${id}@@\n\n` : `@@M${id}@@`;
+      return display ? `@@DM${id}@@` : `@@M${id}@@`;
     };
 
-    // 1. Protect code blocks & inline code first
-    let s = src.replace(/```[\s\S]*?```|`[^`\n]+`/g, m => `@@C${code.push(m) - 1}@@`);
+    // 1. Protect code blocks (```, ~~~, indented) & inline code first
+    let s = src.replace(FENCED_OR_INLINE_CODE_RE, m => `@@C${code.push(m) - 1}@@`);
+    s = protectIndentedCode(s, code, '@@C');
 
     // 2. Explicit display math blocks (negative lookbehind prevents matching \\[4pt] row breaks!)
     s = s.replace(/(?<!\\)\\\[([\s\S]+?)(?<!\\)\\\]/g, (_, t) => keepMath(t, true))
@@ -929,7 +991,15 @@ Online subscriptions now represent nearly half of total revenue and carry the hi
     // 4. Standalone \begin{env}...\end{env} display math (not already captured inside inline/display delimiters)
     s = s.replace(/\\begin\{([a-zA-Z]+\*?)\}[\s\S]+?\\end\{\1\}/g, m => keepMath(m, true));
 
-    // 5. Restore code blocks
+    // 5. Preserve user-typed extra blank lines outside code/math/tables/lists
+    if (preserveBlankLines) {
+      s = preserveExtraBlankLines(s);
+    }
+
+    // 6. Expand display math placeholders without adding spurious blank-line spacers
+    s = s.replace(/@@DM(\d+)@@/g, (_, i) => `\n\n@@M${i}@@\n\n`);
+
+    // 7. Restore code blocks
     s = s.replace(/@@C(\d+)@@/g, (_, i) => code[+i]);
     return { s, math };
   }
@@ -1107,7 +1177,6 @@ Online subscriptions now represent nearly half of total revenue and carry the hi
       .replace(/\*([^*\n]+)\*/g, '$1')
       .replace(/^>\s?/gm, '  │ ')
       .replace(/^---+$/gm, '────────────────────────')
-      .replace(/\n{3,}/g, '\n\n')
       .trim();
   }
 
@@ -1489,7 +1558,7 @@ Online subscriptions now represent nearly half of total revenue and carry the hi
       return;
     }
 
-    const { s, math } = extractParts(src);
+    const { s, math } = extractParts(src, { preserveBlankLines: store.settings.viewMode !== 'plain' });
     const tables = (src.match(/^\|[\s:|-]+\|$/gm) || []).length;
     updateStats(src, math.length, tables);
 
@@ -1505,25 +1574,32 @@ Online subscriptions now represent nearly half of total revenue and carry the hi
         t.textContent = store.editor.title.trim();
         nodes.push(t);
       }
-      const blocks = plainText.split(/\n{2,}/);
-      let prose = [];
+      const chunks = plainText.split(/(\n+)/);
+      let prose = '';
       const flush = () => {
-        if (!prose.length) return;
+        if (!prose) return;
         const pre = document.createElement('pre');
         pre.className = 'plain-doc';
-        pre.textContent = prose.join('\n\n');
-        nodes.push(pre);
-        prose = [];
+        pre.textContent = prose.replace(/^\n+|\n+$/g, '');
+        if (pre.textContent) nodes.push(pre);
+        prose = '';
       };
-      blocks.forEach(b => {
-        if (/─┼─/.test(b)) {
+      // Keep table blocks styled separately while preserving exact blank-line runs in prose
+      const rawLines = plainText.split('\n');
+      let ti = 0;
+      while (ti < rawLines.length) {
+        if (/─┼─/.test(rawLines[ti + 1] || '')) {
           flush();
+          const tLines = [];
+          while (ti < rawLines.length && rawLines[ti].trim()) tLines.push(rawLines[ti++]);
           const tbl = document.createElement('pre');
           tbl.className = 'plain-table';
-          tbl.textContent = b;
+          tbl.textContent = tLines.join('\n');
           nodes.push(tbl);
-        } else prose.push(b);
-      });
+          continue;
+        }
+        prose += rawLines[ti++] + '\n';
+      }
       flush();
       requestAnimationFrame(() => {
         if (seq !== store.render.seq) return;
@@ -1559,7 +1635,10 @@ Online subscriptions now represent nearly half of total revenue and carry the hi
     const renderedMath = await Promise.all(math.map(item => renderMathItem(item)));
     if (seq !== store.render.seq) return;
 
-    const finalHtml = safeHtml.replace(/@@M(\d+)@@/g, (_, idx) => renderedMath[+idx] || '');
+    const finalHtml = safeHtml
+      .replace(/<p>\s*@@PF_BR@@\s*<\/p>/g, '<div class="pf-blank-line" aria-hidden="true"></div>')
+      .replace(/@@PF_BR@@/g, '<div class="pf-blank-line" aria-hidden="true"></div>')
+      .replace(/@@M(\d+)@@/g, (_, idx) => renderedMath[+idx] || '');
     const holder = document.createElement('div');
     holder.innerHTML = finalHtml;
     composeBook(holder);
@@ -1895,6 +1974,11 @@ ${clone.outerHTML}
           }
           startNum++;
         }
+        continue;
+      }
+
+      // Never leave blank-line spacers sitting at the top of a new PDF page
+      if (node.nodeType === 1 && node.classList.contains('pf-blank-line') && current.body.children.length === 0) {
         continue;
       }
 

@@ -1939,6 +1939,13 @@ body.is-resizing {
 }
 
 .paper p { margin: 0.48em 0; }
+.paper .pf-blank-line {
+  display: block;
+  height: 1.25em;
+  line-height: 1.25em;
+  margin: 0;
+  padding: 0;
+}
 .paper ul, .paper ol { margin: 0.42em 0; padding-left: 1.45em; }
 .paper li { margin: 0.22em 0; }
 .paper li > ul, .paper li > ol { margin: 0.18em 0; }
