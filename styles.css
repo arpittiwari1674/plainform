@@ -1088,7 +1088,8 @@ kbd {
   padding: 8px 10px 8px;
   flex: 0 0 auto;
 }
-/* File Explorer Tree note rows override legacy .note-item vertical stacking */
+/* ChatGPT-style sidebar note rows override legacy .note-item vertical stacking */
+.cgpt-sidebar-list .note-item,
 .explorer-tree .note-item {
   display: flex;
   flex-direction: row;
@@ -1097,6 +1098,7 @@ kbd {
   padding: 2px 4px 2px calc(6px + var(--depth, 0) * 14px);
   margin-bottom: 1px;
 }
+.cgpt-sidebar-list .note-open,
 .explorer-tree .note-open {
   display: flex;
   flex-direction: row;
@@ -1106,6 +1108,7 @@ kbd {
   min-width: 0;
   flex: 1;
 }
+.cgpt-sidebar-list .note-title,
 .explorer-tree .note-title {
   font-size: 12.5px;
   font-weight: 400;
@@ -2059,6 +2062,7 @@ body.is-resizing {
 .font-stepper {
   display: inline-flex;
   align-items: center;
+  flex: 0 0 auto;
   height: 28px;
   border-radius: var(--radius-sm);
   border: 1px solid var(--border-subtle);

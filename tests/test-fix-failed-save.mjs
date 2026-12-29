@@ -91,10 +91,12 @@ try {
     JSON.stringify(afterDelCurrent)
   );
 
-  // 2. deleteSavedNote() in sidebar when trash.put fails MUST keep note in note list!
+  // 2. deleteSavedNote() in sidebar via "..." menu when trash.put fails MUST keep note in note list!
   await ev(`document.getElementById('rail-toggle-btn').click(); true;`);
   await new Promise(r => setTimeout(r, 250));
-  await ev(`document.querySelector('#note-list .note-del')?.click(); true;`);
+  await ev(`document.querySelector('#note-list [data-note-id] .tree-more-btn')?.click(); true;`);
+  await new Promise(r => setTimeout(r, 120));
+  await ev(`[...document.querySelectorAll('.ctx-menu .ctx-item')].find(b => b.textContent.trim() === 'Delete')?.click(); true;`);
   await new Promise(r => setTimeout(r, 150));
   await clickDialogBtn('Move to Bin');
   await new Promise(r => setTimeout(r, 300));
@@ -145,7 +147,7 @@ try {
       if (this.name === 'notes') throw new DOMException('QuotaExceededError', 'QuotaExceededError');
       return window.__origPut.call(this, val, key);
     };
-    document.getElementById('rail-tab-bin').click();
+    document.getElementById('rail-bin-btn').click();
   })()`);
   await new Promise(r => setTimeout(r, 150));
   await ev(`document.querySelector('#bin-list .bin-act-btn')?.click(); true;`);
