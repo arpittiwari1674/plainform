@@ -2439,10 +2439,17 @@ ${clone.outerHTML}
 
   function syncAutoTitle() {
     if (store.editor.titleLocked) return;
-    const next = hasNoteContent() ? deriveTitle(store.editor.source) : '';
+    const isEmptySaved = store.persistence.currentNoteId && !hasNoteContent();
+    const next = hasNoteContent() ? deriveTitle(store.editor.source) : (isEmptySaved ? 'Untitled' : '');
     if (next !== store.editor.title) {
       store.editor.title = next;
       dom.docName.value = next;
+      if (store.persistence.currentNoteId) {
+        store.persistence.notes = store.persistence.notes.map(n =>
+          n.id === store.persistence.currentNoteId ? { ...n, title: next || 'Untitled', updatedAt: Date.now() } : n
+        );
+        renderNoteList();
+      }
     }
   }
 
@@ -2522,6 +2529,7 @@ ${clone.outerHTML}
   const SVG_ALL = '<svg class="tree-ico is-file" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h10"/></svg>';
   const SVG_INBOX = '<svg class="tree-ico is-file" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 12h5l2 3h4l2-3h5"/></svg>';
   const SVG_MORE = '<svg class="ico ico-sm" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="1.2" fill="currentColor"/><circle cx="19" cy="12" r="1.2" fill="currentColor"/><circle cx="5" cy="12" r="1.2" fill="currentColor"/></svg>';
+  const SVG_TRASH = '<svg class="ico ico-sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14"/></svg>';
 
   /* Folder Hierarchy Helpers (strict max depth 3, cycle-safe) */
   function getFolderDepth(id) {
@@ -3303,6 +3311,17 @@ ${clone.outerHTML}
         if (e.key === 'F2') { e.preventDefault(); startRename(); }
       });
 
+      const delBtn = document.createElement('button');
+      delBtn.type = 'button';
+      delBtn.className = 'tree-del-btn';
+      delBtn.innerHTML = SVG_TRASH;
+      delBtn.title = `Delete ${title.textContent}`;
+      delBtn.setAttribute('aria-label', `Delete ${title.textContent}`);
+      delBtn.addEventListener('click', e => {
+        e.stopPropagation();
+        deleteSavedNote(note.id);
+      });
+
       const moreBtn = document.createElement('button');
       moreBtn.type = 'button';
       moreBtn.className = 'tree-more-btn';
@@ -3317,7 +3336,7 @@ ${clone.outerHTML}
         openCtxMenu(moreBtn, buildNoteMenuItems(note, startRename), e);
       });
 
-      row.append(openBtn, moreBtn);
+      row.append(openBtn, delBtn, moreBtn);
       dom.noteList.append(row);
     };
 
@@ -3466,6 +3485,10 @@ ${clone.outerHTML}
         dom.noteList.append(emp);
       } else {
         appendFolderBranch(null, 0);
+        // Safe read-only fallback: surface any folder whose parentId is missing without altering IndexedDB
+        const knownIds = new Set(store.persistence.folders.map(f => f.id));
+        const orphans = store.persistence.folders.filter(f => f.parentId && !knownIds.has(f.parentId));
+        orphans.forEach(orphan => appendFolderBranch(orphan.parentId, 0));
       }
     }
 
@@ -3722,6 +3745,17 @@ ${clone.outerHTML}
         }
       });
 
+      const delBtn = document.createElement('button');
+      delBtn.type = 'button';
+      delBtn.className = 'tree-del-btn';
+      delBtn.innerHTML = SVG_TRASH;
+      delBtn.title = `Delete ${title.textContent}`;
+      delBtn.setAttribute('aria-label', `Delete ${title.textContent}`);
+      delBtn.addEventListener('click', e => {
+        e.stopPropagation();
+        deleteSavedNote(note.id);
+      });
+
       const moreBtn = document.createElement('button');
       moreBtn.type = 'button';
       moreBtn.className = 'tree-more-btn';
@@ -3748,7 +3782,7 @@ ${clone.outerHTML}
         ]);
       });
 
-      top.append(openBtn, moreBtn);
+      top.append(openBtn, delBtn, moreBtn);
 
       const prev = document.createElement('div');
       prev.className = 'rc-preview';
@@ -3781,9 +3815,10 @@ ${clone.outerHTML}
     dom.noteList.hidden = isBin || isRecent;
     if ($('recent-list')) $('recent-list').hidden = !isRecent;
     dom.binList.hidden = !isBin;
-    if ($('rail-notes-actions')) $('rail-notes-actions').hidden = isBin;
+    // Keep the 3-tab bar always visible; hide New note & Search on Bin
+    if ($('new-btn')) $('new-btn').hidden = isBin;
+    if ($('rail-search-wrap')) $('rail-search-wrap').hidden = isBin;
     if ($('rail-bin-foot')) $('rail-bin-foot').hidden = !isBin;
-    if ($('rail-bin-btn')) $('rail-bin-btn').setAttribute('aria-pressed', String(isBin));
     if ($('empty-bin-btn')) $('empty-bin-btn').disabled = store.persistence.trash.length === 0;
     if ($('rail-heading')) $('rail-heading').textContent = isBin ? 'Recovery bin' : isRecent ? 'Recent' : 'Library';
     if (isBin) renderBinList();
@@ -3832,7 +3867,7 @@ ${clone.outerHTML}
       const permBtn = document.createElement('button');
       permBtn.type = 'button';
       permBtn.className = 'bin-act-btn is-del';
-      permBtn.textContent = 'Delete';
+      permBtn.textContent = 'Delete forever';
       permBtn.title = `Delete ${title.textContent} permanently`;
       permBtn.addEventListener('click', () => permanentlyDeleteFromBin(item.id));
 
@@ -3939,55 +3974,14 @@ ${clone.outerHTML}
     notify('Recovery bin emptied.');
   }
 
-  async function deleteCurrentNote() {
-    const savedNote = store.persistence.currentNoteId
-      ? store.persistence.notes.find(n => n.id === store.persistence.currentNoteId)
-      : null;
-    if (!savedNote && !hasNoteContent()) {
-      updateHeaderNoteButtons();
-      return;
-    }
-    const label = savedNote?.title || store.editor.title.trim() || deriveTitle(store.editor.source);
-    const choice = await confirmAction({
-      title: 'Delete this note?',
-      message: `“${label}” will be moved to the Recovery Bin. You can restore it anytime from Notes → Bin.`,
-      buttons: [
-        { label: 'Cancel', value: 'cancel' },
-        { label: 'Move to Bin', value: 'delete', variant: 'btn-danger' }
-      ]
-    });
-    if (choice !== 'delete') return;
+  function pickNextNoteAfterDelete(deletedNote) {
+    const remaining = [...store.persistence.notes].sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
+    if (!remaining.length) return null;
+    const sameFolder = remaining.find(n => (n.folderId || null) === (deletedNote?.folderId || null));
+    return sameFolder || remaining[0];
+  }
 
-    const snapshot = savedNote
-      ? { ...savedNote, source: store.editor.source, title: label, assets: serializeAssets() }
-      : {
-          id: `n_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
-          title: label,
-          source: store.editor.source,
-          createdAt: Date.now(),
-          updatedAt: Date.now(),
-          documentTheme: store.settings.theme,
-          fontSize: store.settings.fontSize,
-          pageSize: store.settings.pageSize,
-          orientation: store.settings.orientation,
-          assets: serializeAssets(),
-          version: 1
-        };
-
-    const trashed = await moveToTrash(snapshot);
-    if (!trashed) return;
-    if (savedNote) {
-      if (store.persistence.storageMode === 'indexeddb') {
-        try {
-          await idbOp('notes', 'readwrite', os => os.delete(savedNote.id));
-        } catch {
-          notify('Storage unavailable — could not finish deleting note. Your note was kept.', { variant: 'error' });
-          return;
-        }
-      }
-      store.persistence.notes = store.persistence.notes.filter(x => x.id !== savedNote.id);
-    }
-
+  async function clearEditorToEmpty() {
     clearTimeout(draftTimer);
     store.persistence.currentNoteId = null;
     store.editor.title = '';
@@ -4006,7 +4000,57 @@ ${clone.outerHTML}
     setSaveStatus('saved', 'Saved');
     renderDocument();
     await persistDraft();
-    notify(`Moved “${label}” to Recovery Bin.`, {
+  }
+
+  async function deleteCurrentNote() {
+    const savedNote = store.persistence.currentNoteId
+      ? store.persistence.notes.find(n => n.id === store.persistence.currentNoteId)
+      : null;
+    if (!savedNote && !hasNoteContent()) {
+      updateHeaderNoteButtons();
+      return;
+    }
+    const label = savedNote?.title || store.editor.title.trim() || deriveTitle(store.editor.source);
+    const snapshot = savedNote
+      ? { ...savedNote, source: store.editor.source, title: label, assets: serializeAssets() }
+      : {
+          id: `n_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+          title: label,
+          source: store.editor.source,
+          createdAt: Date.now(),
+          updatedAt: Date.now(),
+          documentTheme: store.settings.theme,
+          fontSize: store.settings.fontSize,
+          pageSize: store.settings.pageSize,
+          orientation: store.settings.orientation,
+          assets: serializeAssets(),
+          version: 2
+        };
+
+    const trashed = await moveToTrash(snapshot);
+    if (!trashed) return;
+    if (savedNote) {
+      if (store.persistence.storageMode === 'indexeddb') {
+        try {
+          await idbOp('notes', 'readwrite', os => os.delete(savedNote.id));
+        } catch {
+          notify('Storage unavailable — could not finish deleting note. Your note was kept.', { variant: 'error' });
+          return;
+        }
+      }
+      store.persistence.notes = store.persistence.notes.filter(x => x.id !== savedNote.id);
+    }
+
+    const next = pickNextNoteAfterDelete(savedNote);
+    if (next) {
+      store.persistence.dirty = false;
+      await openSavedNote(next.id);
+    } else {
+      await clearEditorToEmpty();
+    }
+    renderBinList();
+    if (store.ui.railTab === 'recent') renderRecentList();
+    notify(`Moved “${label}” to Bin.`, {
       duration: 6000,
       actionLabel: 'Undo',
       onAction: async () => {
@@ -4019,16 +4063,6 @@ ${clone.outerHTML}
   async function deleteSavedNote(id) {
     const note = store.persistence.notes.find(n => n.id === id);
     if (!note) return;
-    const choice = await confirmAction({
-      title: 'Delete this note?',
-      message: `“${note.title || 'Untitled document'}” will be moved to the Recovery Bin. You can restore it anytime.`,
-      buttons: [
-        { label: 'Cancel', value: 'cancel' },
-        { label: 'Move to Bin', value: 'delete', variant: 'btn-danger' }
-      ]
-    });
-    if (choice !== 'delete') return;
-
     const trashed = await moveToTrash(note);
     if (!trashed) return;
     if (store.persistence.storageMode === 'indexeddb') {
@@ -4039,29 +4073,28 @@ ${clone.outerHTML}
         return;
       }
     }
+    const wasOpen = store.persistence.currentNoteId === id;
     store.persistence.notes = store.persistence.notes.filter(x => x.id !== id);
-    if (store.persistence.currentNoteId === id) {
-      clearTimeout(draftTimer);
-      store.persistence.currentNoteId = null;
-      store.editor.title = '';
-      store.editor.source = '';
-      store.assets.map.clear();
-      store.persistence.dirty = false;
-      dom.docName.value = '';
-      dom.ta.value = '';
-      store.editor.lastSavedSignature = currentSignature();
-      resetHistory('');
-      renderAssetStrip();
-      updateHeaderNoteButtons();
-      renderDocument();
-      persistDraft();
+    if (wasOpen) {
+      const next = pickNextNoteAfterDelete(note);
+      if (next) {
+        store.persistence.dirty = false;
+        await openSavedNote(next.id);
+      } else {
+        await clearEditorToEmpty();
+      }
     }
     renderNoteList();
-    if (!store.editor.source.trim()) renderEmptyState();
-    notify(`Moved “${note.title}” to Recovery Bin.`, {
+    renderBinList();
+    if (store.ui.railTab === 'recent') renderRecentList();
+    updateHeaderNoteButtons();
+    notify(`Moved “${note.title || 'Untitled'}” to Bin.`, {
       duration: 6000,
       actionLabel: 'Undo',
-      onAction: () => restoreFromBin(note.id)
+      onAction: async () => {
+        await restoreFromBin(note.id);
+        if (wasOpen) await openSavedNote(note.id);
+      }
     });
   }
 
@@ -4139,6 +4172,14 @@ ${clone.outerHTML}
     openDialog('workspace-launcher');
   }
 
+  function isEmptyUntitledInFolder(note, folderId) {
+    if ((note.folderId || null) !== (folderId || null)) return false;
+    const noText = !(note.source || '').trim();
+    const noAssets = !Array.isArray(note.assets) || note.assets.length === 0;
+    const untitled = !note.title || note.title === 'Untitled' || note.title === 'Untitled document';
+    return noText && noAssets && untitled && !note.titleLocked;
+  }
+
   async function startNewNote(targetFolderId = undefined) {
     if (store.persistence.dirty && hasNoteContent()) {
       const choice = await confirmAction({
@@ -4157,29 +4198,72 @@ ${clone.outerHTML}
       }
     }
     clearTimeout(draftTimer);
-    if (targetFolderId !== undefined && typeof targetFolderId === 'string') {
-      store.editor.pendingFolderId = targetFolderId;
-    } else if (targetFolderId === null) {
-      store.editor.pendingFolderId = null;
-    } else {
-      store.editor.pendingFolderId = null;
+    const folderId = typeof targetFolderId === 'string' && store.persistence.folders.some(f => f.id === targetFolderId)
+      ? targetFolderId
+      : null;
+
+    if (folderId) {
+      store.persistence.foldersSectionOpen = true;
+      store.persistence.openFolderIds.add(folderId);
+      savePrefs();
     }
-    if ($('folder-view')) $('folder-view').hidden = true;
-    if ($('split-container')) $('split-container').hidden = false;
+    store.editor.pendingFolderId = null;
     store.persistence.activeFolderId = null;
-    store.persistence.currentNoteId = null;
-    store.editor.title = '';
+    if (store.ui.railTab === 'bin') setRailTab('notes');
+
+    // Reuse an existing empty Untitled file in the target folder instead of creating duplicates
+    const existingEmpty = store.persistence.notes.find(n => isEmptyUntitledInFolder(n, folderId));
+    if (existingEmpty) {
+      store.persistence.dirty = false;
+      await openSavedNote(existingEmpty.id);
+      if (window.innerWidth > 860) setRailOpen(true);
+      dom.ta.focus();
+      notify('New note ready');
+      return;
+    }
+
+    const now = Date.now();
+    const note = {
+      id: `n_${now}_${Math.random().toString(36).slice(2, 6)}`,
+      title: 'Untitled',
+      titleLocked: false,
+      folderId,
+      source: '',
+      createdAt: now,
+      updatedAt: now,
+      documentTheme: store.settings.theme,
+      fontSize: store.settings.fontSize,
+      pageSize: store.settings.pageSize,
+      orientation: store.settings.orientation,
+      assets: [],
+      version: 2
+    };
+
+    if (store.persistence.storageMode === 'indexeddb') {
+      try {
+        await idbOp('notes', 'readwrite', os => os.put(note));
+      } catch {
+        setSaveStatus('error', 'Failed');
+        notify('Storage unavailable — could not create note.', { variant: 'error' });
+        return;
+      }
+    }
+
+    store.persistence.notes = [note, ...store.persistence.notes];
+    store.persistence.currentNoteId = note.id;
+    store.editor.title = 'Untitled';
     store.editor.titleLocked = false;
     store.editor.source = '';
     store.persistence.dirty = false;
-    dom.docName.value = '';
+    dom.docName.value = 'Untitled';
     dom.ta.value = '';
     store.assets.map.clear();
     store.editor.lastSavedSignature = currentSignature();
     resetHistory('');
-    store.editor.resetPoint = null;
+    store.editor.resetPoint = { title: 'Untitled', source: '', assets: [] };
     renderAssetStrip();
     renderNoteList();
+    if (store.ui.railTab === 'recent') renderRecentList();
     updateHeaderNoteButtons();
     renderDocument();
     await persistDraft();
@@ -4395,11 +4479,16 @@ ${clone.outerHTML}
     requestAnimationFrame(() => dom.cover.classList.remove('is-leaving'));
   }
 
-  /* Landing page transformation replay & narrative */
+  /* Landing page transformation replay & narrative (exact 251125c timing) */
+  let phaseTimers = [];
   function playTransformation() {
     const frame = $('transform-frame');
     if (!frame) return;
     const spans = [...document.querySelectorAll('#t-phases span')];
+    phaseTimers.forEach(clearTimeout);
+    phaseTimers = [];
+    const width = frame.clientWidth || 560;
+    frame.style.setProperty('--scan-w', `${width}px`);
     frame.classList.remove('is-playing', 'is-settled');
     void frame.offsetWidth;
     if (REDUCED_MOTION) {
@@ -4408,11 +4497,11 @@ ${clone.outerHTML}
       return;
     }
     frame.classList.add('is-playing');
-    [0, 420, 950, 1650].forEach((ms, idx) => {
-      setTimeout(() => {
+    [0, 520, 1200, 2150].forEach((ms, idx) => {
+      phaseTimers.push(setTimeout(() => {
         spans.forEach((s, i) => s.classList.toggle('on', i === idx));
         if (idx === 3) frame.classList.add('is-settled');
-      }, ms);
+      }, ms));
     });
   }
 
@@ -5003,9 +5092,9 @@ ${clone.outerHTML}
       ensureMathJaxStyles();
       updateMathStatus('ready', 'Math ready');
 
-      // Upgrade hero integral equation with crisp MathJax SVG
+      // Upgrade hero Gaussian integral equation with crisp MathJax SVG
       if ($('hero-eq')) {
-        const eq = window.MathJax.tex2svg(String.raw`\int_0^1 x^2\,dx = \frac{1}{3}`, { display: true });
+        const eq = window.MathJax.tex2svg(String.raw`\boxed{\int_{-\infty}^{\infty} e^{-x^2}\,dx = \sqrt{\pi}}`, { display: true });
         eq.querySelectorAll('mjx-assistive-mml').forEach(el => el.remove());
         $('hero-eq').replaceChildren(eq);
       }
