@@ -2902,15 +2902,12 @@ ${clone.outerHTML}
     if (!folder) return false;
     const directNotes = store.persistence.notes.filter(n => (n.folderId || null) === id);
     const childFolders = store.persistence.folders.filter(f => (f.parentId || null) === id);
-    const choice = await confirmAction({
-      title: `Delete folder “${folder.name}”?`,
-      message: `${directNotes.length} note${directNotes.length === 1 ? '' : 's'} will move to Unfiled${childFolders.length ? ` and ${childFolders.length} subfolder${childFolders.length === 1 ? '' : 's'} will move to the top level` : ''}. No notes will be deleted.`,
-      buttons: [
-        { label: 'Cancel', value: 'cancel' },
-        { label: 'Delete folder', value: 'delete', variant: 'btn-danger' }
-      ]
-    });
-    if (choice !== 'delete') return false;
+
+    // Snapshot for Undo (restores exact folder, moved notes, and promoted subfolders)
+    const folderSnapshot = { ...folder };
+    const wasOpen = store.persistence.openFolderIds.has(id);
+    const noteIds = directNotes.map(n => n.id);
+    const childIds = childFolders.map(c => c.id);
 
     const updatedNotes = directNotes.map(n => ({ ...n, folderId: null }));
     const updatedChildren = childFolders.map(c => ({ ...c, parentId: null }));
@@ -2936,8 +2933,39 @@ ${clone.outerHTML}
     if (store.persistence.activeFolderId === id) store.persistence.activeFolderId = null;
     savePrefs();
     renderNoteList();
+    if (store.ui.railTab === 'recent') renderRecentList();
     if (!store.editor.source.trim()) renderEmptyState();
-    notify(`Deleted folder “${folder.name}”. Notes moved to Unfiled.`);
+    notify(`Deleted folder “${folder.name}”. Notes moved to Unfiled.`, {
+      duration: 6000,
+      actionLabel: 'Undo',
+      onAction: async () => {
+        const reNotes = store.persistence.notes
+          .filter(n => noteIds.includes(n.id))
+          .map(n => ({ ...n, folderId: folderSnapshot.id }));
+        const reChildren = store.persistence.folders
+          .filter(c => childIds.includes(c.id))
+          .map(c => ({ ...c, parentId: folderSnapshot.id }));
+        if (store.persistence.storageMode === 'indexeddb') {
+          try {
+            await idbOp('folders', 'readwrite', os => os.put(folderSnapshot));
+            for (const n of reNotes) await idbOp('notes', 'readwrite', os => os.put(n));
+            for (const c of reChildren) await idbOp('folders', 'readwrite', os => os.put(c));
+          } catch {
+            notify('Storage unavailable — could not undo folder delete.', { variant: 'error' });
+            return;
+          }
+        }
+        const rnMap = new Map(reNotes.map(n => [n.id, n]));
+        const rcMap = new Map(reChildren.map(c => [c.id, c]));
+        store.persistence.folders = [...store.persistence.folders.map(f => rcMap.get(f.id) || f), folderSnapshot];
+        store.persistence.notes = store.persistence.notes.map(n => rnMap.get(n.id) || n);
+        if (wasOpen) store.persistence.openFolderIds.add(folderSnapshot.id);
+        savePrefs();
+        renderNoteList();
+        if (store.ui.railTab === 'recent') renderRecentList();
+        notify(`Restored folder “${folderSnapshot.name}”.`);
+      }
+    });
     return true;
   }
 
@@ -3643,7 +3671,18 @@ ${clone.outerHTML}
           canAcceptFolder: dragId => canMoveFolder(dragId, folder.id)
         });
 
-        row.append(chev, fBtn, cnt, addHereBtn, moreBtn);
+        const fDelBtn = document.createElement('button');
+        fDelBtn.type = 'button';
+        fDelBtn.className = 'tree-del-btn';
+        fDelBtn.innerHTML = SVG_TRASH;
+        fDelBtn.title = `Delete folder ${folder.name}`;
+        fDelBtn.setAttribute('aria-label', `Delete folder ${folder.name}`);
+        fDelBtn.addEventListener('click', e => {
+          e.stopPropagation();
+          deleteFolderById(folder.id);
+        });
+
+        row.append(chev, fBtn, cnt, addHereBtn, fDelBtn, moreBtn);
         container.append(row);
 
         if (isOpen) {
@@ -4609,25 +4648,43 @@ ${clone.outerHTML}
 
   async function enterWorkspace(withSample = false) {
     store.ui.inWorkspace = true;
+    phaseTimers.forEach(clearTimeout);
+    phaseTimers = [];
     const hadUnsaved = store.persistence.dirty && hasNoteContent();
     dom.app.hidden = false;
     dom.cover.classList.add('is-leaving');
+    // Sidebar is closed by default on EVERY entry, desktop and phone
+    setRailOpen(false);
 
     if (withSample) {
       setTimeout(async () => {
         dom.cover.hidden = true;
         updatePageEstimate();
         await loadSampleDocument({ forceConfirm: hadUnsaved });
+        setRailOpen(false);
         dom.ta.focus({ preventScroll: true });
       }, REDUCED_MOTION ? 0 : 240);
       return;
     }
 
-    // ChatGPT-style entry: save any unsaved non-empty draft so it appears in the sidebar,
-    // then open straight to a blank new note (never creating a file until you type!).
+    // Save any unsaved previous draft FIRST; if saving fails, keep it on screen and tell the user!
     if (hadUnsaved) {
-      await saveCurrentNote({ silent: true });
+      const ok = await saveCurrentNote({ silent: true });
+      if (!ok) {
+        notify('Could not save your previous draft — kept on screen.', { variant: 'error' });
+        setRailTab('notes');
+        renderNoteList();
+        renderRecentList();
+        updateHeaderNoteButtons();
+        setTimeout(() => {
+          dom.cover.hidden = true;
+          updatePageEstimate();
+          dom.ta.focus({ preventScroll: true });
+        }, REDUCED_MOTION ? 0 : 240);
+        return;
+      }
     }
+
     clearTimeout(draftTimer);
     store.editor.pendingFolderId = null;
     store.persistence.activeFolderId = null;
@@ -4649,8 +4706,7 @@ ${clone.outerHTML}
     updateHeaderNoteButtons();
     setSaveStatus('saved', 'Saved');
     renderDocument();
-    // Open sidebar on desktop, closed by default on phones
-    setRailOpen(window.innerWidth > 860);
+    // Do NOT create a file in IndexedDB until the user types or adds an image
 
     setTimeout(() => {
       dom.cover.hidden = true;
@@ -4664,10 +4720,13 @@ ${clone.outerHTML}
     setRailOpen(false);
     dom.cover.hidden = false;
     dom.cover.scrollTop = 0;
-    requestAnimationFrame(() => dom.cover.classList.remove('is-leaving'));
+    requestAnimationFrame(() => {
+      dom.cover.classList.remove('is-leaving');
+      if (!REDUCED_MOTION) playTransformation();
+    });
   }
 
-  /* Landing page transformation replay & narrative (exact 251125c timing) */
+  /* Landing page transformation continuous loop (while on cover & not reduced-motion) */
   let phaseTimers = [];
   function playTransformation() {
     const frame = $('transform-frame');
@@ -4691,6 +4750,12 @@ ${clone.outerHTML}
         if (idx === 3) frame.classList.add('is-settled');
       }, ms));
     });
+    // Loop continuously while the landing page is visible
+    phaseTimers.push(setTimeout(() => {
+      if (!store.ui.inWorkspace && !dom.cover.hidden && !REDUCED_MOTION) {
+        playTransformation();
+      }
+    }, 3900));
   }
 
   const STAGE_ITEMS = [
