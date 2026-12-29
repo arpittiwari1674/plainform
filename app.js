@@ -268,6 +268,7 @@ Online subscriptions now represent nearly half of total revenue and carry the hi
       pageSize: 'A4',         // 'A3' | 'A4' | 'A5' | 'Letter' | 'Legal'
       orientation: 'portrait',// 'portrait' | 'landscape'
       viewMode: 'typeset',    // 'typeset' | 'plain'
+      viewLayout: null,       // 'edit' | 'preview' | 'both' (null -> phone defaults to edit, desktop to both)
       splitPct: CONFIG.defaultSplitPct
     },
     render: {
@@ -432,6 +433,9 @@ Online subscriptions now represent nearly half of total revenue and carry the hi
       }
       if (p.orientation === 'portrait' || p.orientation === 'landscape') store.settings.orientation = p.orientation;
       else if (typeof p.landscape === 'boolean') store.settings.orientation = p.landscape ? 'landscape' : 'portrait';
+      if (p.viewLayout === 'edit' || p.viewLayout === 'preview' || p.viewLayout === 'both') {
+        store.settings.viewLayout = p.viewLayout;
+      }
       if (typeof p.splitPct === 'number' && p.splitPct >= 24 && p.splitPct <= 64) store.settings.splitPct = p.splitPct;
     } catch {}
   }
@@ -443,6 +447,7 @@ Online subscriptions now represent nearly half of total revenue and carry the hi
         fontSize: store.settings.fontSize,
         pageSize: store.settings.pageSize,
         orientation: store.settings.orientation,
+        viewLayout: store.settings.viewLayout,
         splitPct: store.settings.splitPct
       }));
     } catch {}
@@ -594,8 +599,8 @@ Online subscriptions now represent nearly half of total revenue and carry the hi
   }
 
   function setSaveStatus(state, text) {
-    dom.saveStatus.dataset.state = state;
-    dom.saveStatusText.textContent = text;
+    if (dom.saveStatus) dom.saveStatus.dataset.state = state;
+    if (dom.saveStatusText) dom.saveStatusText.textContent = text;
     if (dom.wsSaveBtn && dom.wsSaveLabel) {
       dom.wsSaveBtn.dataset.state = state;
       if (state === 'saved') dom.wsSaveLabel.textContent = 'Saved';
@@ -3087,14 +3092,18 @@ ${clone.outerHTML}
     dom.railToggleBtn.setAttribute('aria-expanded', String(open));
   }
 
-  function setMobileView(view) {
+  function setMobileView(view, { persist = true } = {}) {
+    if (!['edit', 'preview', 'both'].includes(view)) return;
     store.ui.mobileView = view;
+    store.settings.viewLayout = view;
     dom.wsBody.dataset.mobileView = view;
     document.querySelectorAll('[data-mobile-tab]').forEach(btn => {
       const on = btn.dataset.mobileTab === view;
       btn.setAttribute('aria-selected', String(on));
       btn.setAttribute('aria-pressed', String(on));
     });
+    if (persist) savePrefs();
+    requestAnimationFrame(updatePageEstimate);
   }
 
   function applySplit(pct) {
@@ -3725,6 +3734,8 @@ ${clone.outerHTML}
 
   async function boot() {
     loadPrefsSync();
+    const initialView = store.settings.viewLayout || (window.innerWidth <= 860 ? 'edit' : 'both');
+    setMobileView(initialView, { persist: false });
     applySplit(store.settings.splitPct);
     applyDocumentAppearance();
     wireEvents();

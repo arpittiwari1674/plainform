@@ -248,11 +248,14 @@ For any real line integral:
           <img class="brand-logo brand-logo-sm" src="favicon.svg" width="24" height="24" alt="">
           <span>Plainform<span class="dot">.</span></span>
         </button>
-        <span class="head-divider hide-sm" aria-hidden="true"></span>
-        <span class="save-status hide-sm" id="save-status" data-state="saved" role="status" aria-live="polite">
-          <span class="save-dot" aria-hidden="true"></span>
-          <span id="save-status-text">Draft ready</span>
-        </span>
+      </div>
+
+      <div class="ws-head-center" id="mobile-tabs">
+        <div class="seg" role="tablist" aria-label="Workspace view">
+          <button type="button" role="tab" data-mobile-tab="edit" aria-selected="false" aria-pressed="false">Edit</button>
+          <button type="button" role="tab" data-mobile-tab="preview" aria-selected="false" aria-pressed="false">Preview</button>
+          <button type="button" role="tab" data-mobile-tab="both" aria-selected="true" aria-pressed="true">Both</button>
+        </div>
       </div>
 
       <div class="ws-head-right">
@@ -269,7 +272,7 @@ For any real line integral:
           <span class="hide-sm">Delete</span>
         </button>
         <span class="head-divider hide-sm" aria-hidden="true"></span>
-        <button class="btn btn-ghost btn-sm hide-md" id="ws-recent-btn" type="button" title="Open recent work &amp; workspace hub">
+        <button class="btn btn-ghost btn-sm hide-md" id="ws-recent-btn" type="button" title="Open recent work">
           <svg class="ico ico-sm" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
           <span>Recent</span>
         </button>
@@ -281,15 +284,6 @@ For any real line integral:
         <button class="btn btn-ghost btn-sm" id="overview-btn" type="button">Overview</button>
       </div>
     </header>
-
-    <!-- Mobile View Switcher -->
-    <div id="mobile-tabs">
-      <div class="seg" role="tablist" aria-label="Workspace view">
-        <button type="button" role="tab" data-mobile-tab="edit" aria-selected="false" aria-pressed="false">Edit</button>
-        <button type="button" role="tab" data-mobile-tab="preview" aria-selected="false" aria-pressed="false">Preview</button>
-        <button type="button" role="tab" data-mobile-tab="both" aria-selected="true" aria-pressed="true">Both</button>
-      </div>
-    </div>
 
     <div id="ws-body" data-mobile-view="both">
       <!-- Collapsible Saved Notes & Recovery Bin Rail -->
