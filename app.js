@@ -1494,6 +1494,7 @@ Online subscriptions now represent nearly half of total revenue and carry the hi
 
   async function probeVectorServer() {
     if (location.protocol === 'file:') return;
+    if (!['localhost', '127.0.0.1', '[::1]'].includes(location.hostname)) return;
     try {
       const res = await fetch('/api/health', { cache: 'no-store' });
       if (!res.ok) return;
