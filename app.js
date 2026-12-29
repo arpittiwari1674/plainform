@@ -566,8 +566,9 @@ Online subscriptions now represent nearly half of total revenue and carry the hi
     try {
       setSaveStatus('saving', 'Saving…');
       // Autosave non-empty notes into the same Recent entry (never creating duplicates)
+      let noteSaveOk = true;
       if (hasNoteContent()) {
-        await saveCurrentNote({ silent: true });
+        noteSaveOk = await saveCurrentNote({ silent: true });
       }
       await idbOp('kv', 'readwrite', os => os.put({
         key: 'draft',
@@ -580,7 +581,11 @@ Online subscriptions now represent nearly half of total revenue and carry the hi
         }
       }));
       store.persistence.dirty = currentSignature() !== store.editor.lastSavedSignature;
-      setSaveStatus(store.persistence.dirty ? 'unsaved' : 'saved', store.persistence.dirty ? 'Unsaved' : 'Saved');
+      if (!noteSaveOk) {
+        setSaveStatus('error', 'Failed');
+      } else {
+        setSaveStatus(store.persistence.dirty ? 'unsaved' : 'saved', store.persistence.dirty ? 'Unsaved' : 'Saved');
+      }
       updateHeaderNoteButtons();
     } catch {
       setSaveStatus('error', 'Failed');
@@ -2563,12 +2568,16 @@ ${clone.outerHTML}
 
   async function moveToTrash(noteObj) {
     const entry = { ...noteObj, deletedAt: Date.now() };
-    store.persistence.trash = [entry, ...store.persistence.trash.filter(x => x.id !== entry.id)];
     if (store.persistence.storageMode === 'indexeddb') {
       try {
         await idbOp('trash', 'readwrite', os => os.put(entry));
-      } catch {}
+      } catch {
+        setSaveStatus('error', 'Failed');
+        notify('Storage unavailable — could not move note to Recovery Bin. Your note was kept.', { variant: 'error' });
+        return null;
+      }
     }
+    store.persistence.trash = [entry, ...store.persistence.trash.filter(x => x.id !== entry.id)];
     renderBinList();
     return entry;
   }
@@ -2578,14 +2587,17 @@ ${clone.outerHTML}
     if (!entry) return;
     const { deletedAt, ...restored } = entry;
     restored.updatedAt = Date.now();
-    store.persistence.trash = store.persistence.trash.filter(x => x.id !== id);
-    store.persistence.notes = [restored, ...store.persistence.notes.filter(x => x.id !== restored.id)];
     if (store.persistence.storageMode === 'indexeddb') {
       try {
-        await idbOp('trash', 'readwrite', os => os.delete(id));
         await idbOp('notes', 'readwrite', os => os.put(restored));
-      } catch {}
+        await idbOp('trash', 'readwrite', os => os.delete(id));
+      } catch {
+        notify('Storage unavailable — could not restore note. It remains in the Recovery Bin.', { variant: 'error' });
+        return;
+      }
     }
+    store.persistence.trash = store.persistence.trash.filter(x => x.id !== id);
+    store.persistence.notes = [restored, ...store.persistence.notes.filter(x => x.id !== restored.id)];
     renderBinList();
     renderNoteList();
     renderDocument();
@@ -2609,10 +2621,15 @@ ${clone.outerHTML}
       ]
     });
     if (choice !== 'delete') return;
-    store.persistence.trash = store.persistence.trash.filter(x => x.id !== id);
     if (store.persistence.storageMode === 'indexeddb') {
-      try { await idbOp('trash', 'readwrite', os => os.delete(id)); } catch {}
+      try {
+        await idbOp('trash', 'readwrite', os => os.delete(id));
+      } catch {
+        notify('Storage unavailable — could not delete item from Recovery Bin.', { variant: 'error' });
+        return;
+      }
     }
+    store.persistence.trash = store.persistence.trash.filter(x => x.id !== id);
     renderBinList();
     notify(`Permanently deleted “${entry.title || 'Untitled document'}”.`);
   }
@@ -2629,10 +2646,15 @@ ${clone.outerHTML}
       ]
     });
     if (choice !== 'empty') return;
-    store.persistence.trash = [];
     if (store.persistence.storageMode === 'indexeddb') {
-      try { await idbOp('trash', 'readwrite', os => os.clear()); } catch {}
+      try {
+        await idbOp('trash', 'readwrite', os => os.clear());
+      } catch {
+        notify('Storage unavailable — could not empty Recovery Bin.', { variant: 'error' });
+        return;
+      }
     }
+    store.persistence.trash = [];
     renderBinList();
     notify('Recovery bin emptied.');
   }
@@ -2655,7 +2677,6 @@ ${clone.outerHTML}
       ]
     });
     if (choice !== 'delete') return;
-    clearTimeout(draftTimer);
 
     const snapshot = savedNote
       ? { ...savedNote, source: store.editor.source, title: label, assets: serializeAssets() }
@@ -2673,14 +2694,21 @@ ${clone.outerHTML}
           version: 1
         };
 
-    await moveToTrash(snapshot);
+    const trashed = await moveToTrash(snapshot);
+    if (!trashed) return;
     if (savedNote) {
-      store.persistence.notes = store.persistence.notes.filter(x => x.id !== savedNote.id);
       if (store.persistence.storageMode === 'indexeddb') {
-        try { await idbOp('notes', 'readwrite', os => os.delete(savedNote.id)); } catch {}
+        try {
+          await idbOp('notes', 'readwrite', os => os.delete(savedNote.id));
+        } catch {
+          notify('Storage unavailable — could not finish deleting note. Your note was kept.', { variant: 'error' });
+          return;
+        }
       }
+      store.persistence.notes = store.persistence.notes.filter(x => x.id !== savedNote.id);
     }
 
+    clearTimeout(draftTimer);
     store.persistence.currentNoteId = null;
     store.editor.title = '';
     store.editor.source = '';
@@ -2720,20 +2748,32 @@ ${clone.outerHTML}
     });
     if (choice !== 'delete') return;
 
-    await moveToTrash(note);
+    const trashed = await moveToTrash(note);
+    if (!trashed) return;
+    if (store.persistence.storageMode === 'indexeddb') {
+      try {
+        await idbOp('notes', 'readwrite', os => os.delete(id));
+      } catch {
+        notify('Storage unavailable — could not finish deleting note. Your note was kept.', { variant: 'error' });
+        return;
+      }
+    }
     store.persistence.notes = store.persistence.notes.filter(x => x.id !== id);
     if (store.persistence.currentNoteId === id) {
+      clearTimeout(draftTimer);
       store.persistence.currentNoteId = null;
       store.editor.title = '';
       store.editor.source = '';
+      store.assets.map.clear();
+      store.persistence.dirty = false;
       dom.docName.value = '';
       dom.ta.value = '';
+      store.editor.lastSavedSignature = currentSignature();
       resetHistory('');
+      renderAssetStrip();
+      updateHeaderNoteButtons();
       renderDocument();
       persistDraft();
-    }
-    if (store.persistence.storageMode === 'indexeddb') {
-      try { await idbOp('notes', 'readwrite', os => os.delete(id)); } catch {}
     }
     renderNoteList();
     notify(`Moved “${note.title}” to Recovery Bin.`, {
