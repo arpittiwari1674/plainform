@@ -16,14 +16,14 @@
   <link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Inter:wght@300;400;450;500;600;700&family=JetBrains+Mono:wght@400;500&family=Literata:ital,opsz,wght@0,7..72,400;0,7..72,600;0,7..72,700;1,7..72,400&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="styles.css">
 </head>
-<body>
+<body class="is-intro-active">
 
-  <!-- Subtle Editorial Center-Flash Entrance Overlay (~1.45s, click to skip) -->
+  <!-- Subtle Editorial Center-Flash Entrance Overlay (~2.2s, click to skip) -->
   <div id="intro-veil" aria-hidden="true">
     <div class="intro-ambient"></div>
     <div class="intro-inner">
       <div class="intro-mark-wrap">
-        <img class="intro-mark" src="favicon.svg" width="76" height="76" alt="">
+        <img class="intro-mark" src="favicon.svg" width="84" height="84" alt="">
         <span class="intro-sheen"></span>
       </div>
       <div class="intro-wordmark">Plainform<span class="dot">.</span></div>
@@ -31,6 +31,23 @@
       <div class="intro-rule"><span></span></div>
     </div>
   </div>
+  <script>
+    /* Start the center entrance immediately (never wait for deferred MathJax bundle) */
+    (() => {
+      const veil = document.getElementById('intro-veil');
+      if (!veil) return;
+      let done = false;
+      const revealSite = () => {
+        if (done) return;
+        done = true;
+        document.body.classList.remove('is-intro-active');
+        veil.classList.add('is-done');
+        setTimeout(() => veil.remove(), 700);
+      };
+      veil.addEventListener('click', revealSite, { once: true });
+      window.__pfIntroTimer = setTimeout(revealSite, 2150);
+    })();
+  </script>
 
   <!-- =====================================================================
        LANDING PAGE — Editorial Showcase & Transformation Instrument

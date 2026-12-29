@@ -3024,33 +3024,23 @@ ${clone.outerHTML}
     }
   }
 
-  function runIntroEntrance() {
-    const veil = $('intro-veil');
-    if (!veil) return;
-    if (REDUCED_MOTION) {
-      veil.remove();
-      return;
-    }
-    let dismissed = false;
-    const dismiss = () => {
-      if (dismissed) return;
-      dismissed = true;
-      veil.classList.add('is-done');
-      setTimeout(() => veil.remove(), 460);
-    };
-    veil.addEventListener('click', dismiss, { once: true });
-    setTimeout(dismiss, 1420);
-  }
-
   async function boot() {
-    runIntroEntrance();
     loadPrefsSync();
     applySplit(store.settings.splitPct);
     applyDocumentAppearance();
     wireEvents();
     showStage(0);
     populateMobileStages();
-    playTransformation();
+    // Start hero Gaussian scan right as the center entrance veil fades away
+    if (document.body.classList.contains('is-intro-active')) {
+      const waitVeil = () => {
+        if (!document.body.classList.contains('is-intro-active')) playTransformation();
+        else setTimeout(waitVeil, 80);
+      };
+      waitVeil();
+    } else {
+      playTransformation();
+    }
 
     await initStorage();
     renderDocument();

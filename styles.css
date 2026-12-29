@@ -188,7 +188,7 @@ button:disabled { cursor: not-allowed; }
   transform: translateY(-0.5px);
 }
 
-/* Subtle Center-Flash Editorial Entrance (~1.45s, click to skip) */
+/* Subtle Center-Flash Editorial Entrance (~2.2s, click to skip) */
 #intro-veil {
   position: fixed;
   inset: 0;
@@ -198,23 +198,32 @@ button:disabled { cursor: not-allowed; }
   place-items: center;
   overflow: hidden;
   cursor: pointer;
-  transition: opacity 480ms var(--ease-emphasized), visibility 480ms, transform 480ms var(--ease-emphasized);
+  transition: opacity 650ms var(--ease-emphasized), visibility 650ms, transform 650ms var(--ease-emphasized);
 }
 #intro-veil.is-done {
   opacity: 0;
-  transform: scale(1.015);
+  transform: scale(1.018);
   visibility: hidden;
   pointer-events: none;
 }
+/* Hold hero reveal behind the intro veil so the site unfolds RIGHT as the veil fades */
+body.is-intro-active .hero-eyebrow,
+body.is-intro-active .hero-title .mask > span,
+body.is-intro-active .hero-lead,
+body.is-intro-active .hero-actions,
+body.is-intro-active .hero-note,
+body.is-intro-active .transform-shell {
+  animation-play-state: paused !important;
+}
 .intro-ambient {
   position: absolute;
-  width: min(560px, 85vw);
-  height: min(560px, 85vw);
+  width: min(580px, 86vw);
+  height: min(580px, 86vw);
   border-radius: 999px;
-  background: radial-gradient(circle, rgba(198, 168, 107, 0.13) 0%, rgba(198, 168, 107, 0.03) 42%, transparent 70%);
+  background: radial-gradient(circle, rgba(198, 168, 107, 0.16) 0%, rgba(198, 168, 107, 0.04) 44%, transparent 72%);
   opacity: 0;
-  transform: scale(0.75);
-  animation: introGlow 1200ms 40ms var(--ease-emphasized) forwards;
+  transform: scale(0.76);
+  animation: introGlow 1600ms 40ms var(--ease-emphasized) forwards;
   pointer-events: none;
 }
 .intro-inner {
@@ -223,58 +232,58 @@ button:disabled { cursor: not-allowed; }
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 14px;
+  gap: 16px;
 }
 .intro-mark-wrap {
   position: relative;
-  width: 76px;
-  height: 76px;
-  border-radius: 18px;
+  width: 84px;
+  height: 84px;
+  border-radius: 20px;
   overflow: hidden;
   opacity: 0;
   transform: scale(0.88) translateY(8px);
-  animation: introMarkIn 620ms 40ms var(--ease-emphasized) forwards;
-  box-shadow: 0 24px 64px -16px rgba(0, 0, 0, 0.9), 0 0 0 1px rgba(228, 210, 170, 0.14);
+  animation: introMarkIn 720ms 60ms var(--ease-emphasized) forwards;
+  box-shadow: 0 28px 72px -18px rgba(0, 0, 0, 0.92), 0 0 0 1px rgba(228, 210, 170, 0.18);
 }
 .intro-mark {
-  width: 76px;
-  height: 76px;
+  width: 84px;
+  height: 84px;
   display: block;
 }
 .intro-sheen {
   position: absolute;
   inset: -10%;
-  background: linear-gradient(118deg, transparent 36%, rgba(242, 230, 203, 0.34) 50%, transparent 64%);
+  background: linear-gradient(118deg, transparent 36%, rgba(242, 230, 203, 0.36) 50%, transparent 64%);
   transform: translateX(-120%);
-  animation: introSheenSweep 760ms 380ms var(--ease-emphasized) forwards;
+  animation: introSheenSweep 900ms 520ms var(--ease-emphasized) forwards;
   pointer-events: none;
 }
 .intro-wordmark {
   font-family: var(--font-display);
-  font-size: clamp(2.6rem, 6vw, 3.6rem);
+  font-size: clamp(2.9rem, 6.5vw, 4.1rem);
   line-height: 1;
   letter-spacing: 0.08em;
   color: var(--text-primary);
   opacity: 0;
   filter: blur(4px);
-  transform: translateY(6px);
-  animation: introFlashText 760ms 190ms var(--ease-emphasized) forwards;
+  transform: translateY(8px);
+  animation: introFlashText 880ms 240ms var(--ease-emphasized) forwards;
 }
 .intro-wordmark .dot {
   color: var(--accent);
 }
 .intro-tagline {
-  font: 400 10px/1 var(--font-mono);
+  font: 400 10.5px/1 var(--font-mono);
   letter-spacing: 0.22em;
   text-transform: uppercase;
-  color: rgba(228, 210, 170, 0.62);
+  color: rgba(228, 210, 170, 0.68);
   opacity: 0;
   transform: translateY(4px);
-  animation: introTagIn 580ms 420ms var(--ease-emphasized) forwards;
+  animation: introTagIn 650ms 560ms var(--ease-emphasized) forwards;
   margin-top: -4px;
 }
 .intro-rule {
-  width: 148px;
+  width: 164px;
   height: 1px;
   background: rgba(255, 255, 255, 0.07);
   overflow: hidden;
@@ -287,7 +296,7 @@ button:disabled { cursor: not-allowed; }
   background: linear-gradient(90deg, transparent, var(--accent), var(--accent-soft), var(--accent), transparent);
   transform-origin: center;
   transform: scaleX(0);
-  animation: introLineDraw 760ms 300ms var(--ease-emphasized) forwards;
+  animation: introLineDraw 920ms 380ms var(--ease-emphasized) forwards;
 }
 @keyframes introGlow {
   0% { opacity: 0; transform: scale(0.75); }
@@ -2338,7 +2347,15 @@ mjx-assistive-mml {
   .t-doc { clip-path: inset(0 0% 0 0) !important; }
   .t-doc-body > * { opacity: 1 !important; transform: none !important; }
   .t-scan { display: none !important; }
-  #intro-veil { display: none !important; }
+  /* Keep a calm, no-motion static fade for the requested intro veil */
+  .intro-ambient, .intro-mark-wrap, .intro-wordmark, .intro-tagline, .intro-rule > span {
+    opacity: 1 !important;
+    transform: none !important;
+    filter: none !important;
+    letter-spacing: -0.02em !important;
+  }
+  .intro-sheen { display: none !important; }
+  #intro-veil { transition: opacity 400ms ease, visibility 400ms !important; }
 }
 
 /* 11. PRINT STYLESHEET (Native vector print — separate from direct PDF download)
