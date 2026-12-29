@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <defs>
+    <linearGradient id="pf-bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#141418"/>
+      <stop offset="100%" stop-color="#09090B"/>
+    </linearGradient>
+    <linearGradient id="pf-ring" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#E4D2AA" stop-opacity="0.52"/>
+      <stop offset="100%" stop-color="#C6A86B" stop-opacity="0.16"/>
+    </linearGradient>
+  </defs>
+  <!-- Dark rounded square tile -->
+  <rect x="8" y="8" width="496" height="496" rx="112" fill="url(#pf-bg)" stroke="url(#pf-ring)" stroke-width="10"/>
+  <!-- Editorial serif "P" -->
+  <text x="232" y="366"
+    font-family="Georgia, 'Times New Roman', serif"
+    font-size="332"
+    font-weight="400"
+    fill="#F2F0EB"
+    text-anchor="middle"
+    letter-spacing="-8">P</text>
+  <!-- Signature champagne-gold period -->
+  <circle cx="372" cy="342" r="28" fill="#C6A86B"/>
+</svg>
