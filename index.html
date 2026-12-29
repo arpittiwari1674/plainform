@@ -73,26 +73,26 @@
         <div class="hero-ambient" aria-hidden="true"></div>
 
         <div class="hero-copy">
-          <div class="hero-eyebrow mono-label">The publishing instrument</div>
+          <div class="hero-eyebrow mono-label">From AI chat to document</div>
           <h1 class="hero-title" id="hero-heading">
-            <span class="mask"><span>Nothing lost.</span></span>
-            <span class="mask"><span>Everything <em>refined.</em></span></span>
+            <span class="mask"><span>Paste messy text.</span></span>
+            <span class="mask"><span>Get a <em>clean document.</em></span></span>
           </h1>
-          <p class="hero-lead">Transform AI conversations into beautifully preserved, perfectly readable documents—equations, fractions, matrices, tables and figures kept intact.</p>
+          <p class="hero-lead">Turn AI answers and Markdown notes into readable documents with equations, tables and images. Edit, then export.</p>
           <div class="hero-actions">
             <button class="cta-primary" data-enter type="button">
-              <span>Experience Plainform</span>
+              <span>Open workspace</span>
               <svg class="ico ico-sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
             </button>
-            <button class="btn cta-secondary" data-enter="sample" type="button">Open with sample</button>
+            <button class="btn cta-secondary" data-enter="sample" type="button">Try a sample</button>
           </div>
-          <p class="hero-note">Editable before export. No account required. Stored locally in your browser.</p>
+          <p class="hero-note">No account needed. Your notes stay in your browser.</p>
         </div>
 
-        <div class="hero-visual" aria-label="Live transformation demonstration">
+        <div class="hero-visual" aria-label="Side-by-side transformation demonstration">
           <div class="transform-shell">
-            <div class="transform-frame" id="transform-frame">
-              <!-- Layer 1: Raw pasted AI content -->
+            <div class="transform-frame is-side-by-side" id="transform-frame">
+              <!-- Panel 1: Raw pasted AI content -->
               <div class="t-layer t-raw">
                 <div class="t-head">
                   <span>Raw input</span>
@@ -100,28 +100,27 @@
                 </div>
                 <pre><span class="tok-dim">## **</span>The Gaussian integral<span class="tok-dim">**</span>
 
-For any real line integral:
+The area under this curve is:
 
 <span class="tok-tex">\[
 \boxed{\int_{-\infty}^{\infty} e^{-x^2}\,dx = \sqrt{\pi}}
 \]</span>
 
-<span class="tok-tbl">| Property  | Result          |
-|-----------|-----------------|
-| Integrand | even function   |
-| Value     | about 1.772     |</span></pre>
+<span class="tok-tbl">| Property  | Result        |
+|-----------|---------------|
+| Integrand | even function |
+| Value     | about 1.772   |</span></pre>
               </div>
 
-              <!-- Layer 2: Refined document -->
-              <div class="t-layer t-doc" aria-hidden="true">
+              <!-- Panel 2: Finished document -->
+              <div class="t-layer t-doc">
                 <div class="t-head">
-                  <span>Refined document</span>
+                  <span>Finished page</span>
                   <span>Classic · A4</span>
                 </div>
                 <div class="t-doc-body">
-                  <div class="t-doc-kicker">Analysis · Section I</div>
                   <h3>The Gaussian integral</h3>
-                  <p>For any real line integral, the area beneath the normal curve resolves exactly:</p>
+                  <p>The area under this curve is:</p>
                   <div class="t-eq-box" id="hero-eq">
                     <span class="t-doc-eq-fallback">∫<sub>−∞</sub><sup>∞</sup> e<sup>−x²</sup> dx = √π</span>
                   </div>
