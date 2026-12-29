@@ -1194,6 +1194,15 @@ Online subscriptions now represent nearly half of total revenue and carry the hi
       : `<span class="fallback-math inline">${readable}</span>`;
   }
 
+  function formatMathErrorHtml(item, errMsg = 'Invalid LaTeX') {
+    const raw = escHtml(item.tex);
+    const msg = escHtml(errMsg);
+    if (item.d) {
+      return `<span class="math-block is-error"><span class="math-error is-display" title="LaTeX error: ${msg}"><span class="math-error-tag">LaTeX error</span><code>${raw}</code><span class="math-error-msg">${msg}</span></span></span>`;
+    }
+    return `<code class="math-error is-inline" title="LaTeX error: ${msg}">${raw}</code>`;
+  }
+
   async function renderMathItem(item) {
     // Safety net: fix any single-backslash \[4pt] / \[0.5em] spacing breaks inside math environments
     let tex = item.tex.replace(
@@ -1218,6 +1227,15 @@ Online subscriptions now represent nearly half of total revenue and carry the hi
 
     try {
       const node = await window.MathJax.tex2svgPromise(tex, { display: item.d });
+      // Replace MathJax merror SVG boxes (which render as solid black rects in PDF capture)
+      // with readable raw source clearly marked as an error across preview, PDF, and print.
+      const merror = node.querySelector('[data-mml-node="merror"]');
+      if (merror) {
+        const errMsg = merror.getAttribute('data-mjx-error') || 'Invalid LaTeX';
+        const errHtml = formatMathErrorHtml(item, errMsg);
+        cacheSet(cacheKey, errHtml);
+        return errHtml;
+      }
       // Strictly strip assistive MathML & links so equations NEVER duplicate
       node.querySelectorAll('mjx-assistive-mml').forEach(el => el.remove());
       node.querySelectorAll('a').forEach(a => {
@@ -1234,8 +1252,8 @@ Online subscriptions now represent nearly half of total revenue and carry the hi
         : node.outerHTML;
       cacheSet(cacheKey, html);
       return html;
-    } catch {
-      return fallbackMathHtml(item);
+    } catch (err) {
+      return formatMathErrorHtml(item, err?.message || 'Invalid LaTeX');
     }
   }
 

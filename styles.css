@@ -2143,6 +2143,60 @@ mjx-assistive-mml {
 }
 .paper .fallback-math.inline { font-style: italic; }
 
+/* Invalid LaTeX error display (pure HTML — identical in preview, PDF, and print) */
+.paper .math-error {
+  font-family: var(--font-mono);
+  color: #9E2A22;
+  background: #FDECEA;
+  border: 1px solid #D97A6C;
+  border-radius: 3px;
+  -webkit-print-color-adjust: exact;
+  print-color-adjust: exact;
+}
+.paper.dark-classic .math-error {
+  color: #F4B4AC;
+  background: #24100E;
+  border-color: #B85A4D;
+}
+.paper .math-error.is-inline {
+  display: inline;
+  padding: 1px 5px;
+  font-size: 0.88em;
+  overflow-wrap: anywhere;
+}
+.paper .math-block.is-error {
+  text-align: left;
+}
+.paper .math-error.is-display {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 10px 12px;
+  font-size: 0.84em;
+  line-height: 1.45;
+}
+.paper .math-error.is-display code {
+  padding: 0;
+  background: transparent;
+  color: inherit;
+  white-space: pre-wrap;
+  word-break: break-word;
+  font-size: 1em;
+}
+.paper .math-error-tag {
+  font-family: var(--font-ui);
+  font-size: 0.72em;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  opacity: 0.88;
+}
+.paper .math-error-msg {
+  font-family: var(--font-ui);
+  font-size: 0.82em;
+  opacity: 0.82;
+}
+
 /* Plain text preview mode */
 .paper.plain-mode pre.plain-doc {
   background: transparent;
