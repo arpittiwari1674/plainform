@@ -256,10 +256,23 @@ For any real line integral:
       </div>
 
       <div class="ws-head-right">
+        <button class="btn btn-sm" id="ws-new-btn" type="button" title="Start a new note (Ctrl+N)">
+          <svg class="ico ico-sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+          <span class="hide-sm">New note</span>
+        </button>
+        <button class="btn btn-sm btn-ghost btn-danger" id="ws-delete-btn" type="button" title="Move current note to Recovery Bin">
+          <svg class="ico ico-sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14"/></svg>
+          <span class="hide-sm">Delete</span>
+        </button>
+        <span class="head-divider hide-sm" aria-hidden="true"></span>
+        <button class="btn btn-ghost btn-sm hide-md" id="ws-recent-btn" type="button" title="Open recent work &amp; workspace hub">
+          <svg class="ico ico-sm" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
+          <span>Recent</span>
+        </button>
         <span class="engine-pill hide-md" id="pdf-engine-pill" title="Active PDF export engine">Client PDF</span>
         <button class="btn btn-ghost btn-sm hide-sm" id="shortcuts-btn" type="button" title="Keyboard shortcuts (?)">
           <svg class="ico ico-sm" viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="5" width="20" height="14" rx="2"/><path d="M6 9h.01M10 9h.01M14 9h.01M18 9h.01M8 13h8M6 13h.01M18 13h.01"/></svg>
-          <span>Shortcuts</span>
+          <span class="hide-md">Shortcuts</span>
         </button>
         <button class="btn btn-ghost btn-sm" id="overview-btn" type="button">Overview</button>
       </div>
@@ -275,17 +288,28 @@ For any real line integral:
     </div>
 
     <div id="ws-body" data-mobile-view="both">
-      <!-- Collapsible Saved Notes Rail -->
-      <aside id="notes-rail" aria-label="Saved notes" aria-hidden="true">
+      <!-- Collapsible Saved Notes & Recovery Bin Rail -->
+      <aside id="notes-rail" aria-label="Saved notes and recovery bin" aria-hidden="true">
         <div class="rail-inner">
           <div class="rail-head">
-            <span class="mono-label">Saved notes (<span id="note-count">0</span>)</span>
-            <button class="btn btn-ghost btn-icon btn-xs" id="rail-close-btn" type="button" aria-label="Close saved notes">
+            <span class="mono-label" id="rail-heading">Library</span>
+            <button class="btn btn-ghost btn-icon btn-xs" id="rail-close-btn" type="button" aria-label="Close sidebar">
               <svg class="ico ico-sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg>
             </button>
           </div>
 
-          <div class="rail-actions">
+          <div class="rail-tabs-wrap">
+            <div class="seg rail-tabs" role="tablist" aria-label="Library view">
+              <button type="button" role="tab" id="rail-tab-notes" data-rail-tab="notes" aria-selected="true" aria-pressed="true">
+                Notes (<span id="note-count">0</span>)
+              </button>
+              <button type="button" role="tab" id="rail-tab-bin" data-rail-tab="bin" aria-selected="false" aria-pressed="false">
+                Bin (<span id="bin-count">0</span>)
+              </button>
+            </div>
+          </div>
+
+          <div class="rail-actions" id="rail-notes-actions">
             <button class="btn btn-accent btn-sm" id="save-btn" type="button" title="Save current note (Ctrl+S)">
               <svg class="ico ico-sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><path d="M17 21v-8H7v8M7 3v5h8"/></svg>
               <span>Save note</span>
@@ -300,11 +324,15 @@ For any real line integral:
           </div>
 
           <ul id="note-list" aria-label="Saved notes list"></ul>
+          <ul id="bin-list" aria-label="Recovery bin list" hidden></ul>
 
           <div class="rail-foot">
-            <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px">
+            <div id="rail-notes-foot" style="display:grid;grid-template-columns:1fr 1fr;gap:6px">
               <button class="btn btn-xs" id="export-all-btn" type="button" title="Download all saved notes as plain text">Export .txt</button>
               <button class="btn btn-xs" id="backup-json-btn" type="button" title="Download JSON backup with images">Backup</button>
+            </div>
+            <div id="rail-bin-foot" hidden>
+              <button class="btn btn-xs btn-danger" id="empty-bin-btn" type="button" style="width:100%">Empty recovery bin</button>
             </div>
             <p class="rail-storage" id="storage-info">Stored locally in IndexedDB.</p>
           </div>
@@ -505,6 +533,59 @@ For any real line integral:
       </div>
       <div class="dialog-foot">
         <button class="btn btn-sm" type="button" data-close-dialog="privacy-dialog">Understood</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Subtle Workspace Launch Hub (pops up when entering workspace) -->
+  <div class="dialog-backdrop launcher-backdrop" id="workspace-launcher" hidden role="dialog" aria-modal="true" aria-labelledby="launcher-title">
+    <div class="dialog launcher-dialog">
+      <div class="launcher-head">
+        <div class="launcher-brand">
+          <img src="favicon.svg" width="34" height="34" alt="" class="launcher-logo">
+          <div>
+            <h2 id="launcher-title">Workspace<span class="dot">.</span></h2>
+            <p>Start fresh or pick up where you left off.</p>
+          </div>
+        </div>
+        <button class="btn btn-ghost btn-icon btn-xs" type="button" data-close-dialog="workspace-launcher" aria-label="Close">
+          <svg class="ico ico-sm" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg>
+        </button>
+      </div>
+
+      <div class="launcher-actions">
+        <button class="launcher-card is-primary" type="button" id="launch-new-btn">
+          <div class="launcher-card-ico">
+            <svg class="ico" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>
+          </div>
+          <div class="launcher-card-copy">
+            <strong>New blank note</strong>
+            <span>Paste AI content, edit, and export as PDF</span>
+          </div>
+          <span class="launcher-arrow" aria-hidden="true">→</span>
+        </button>
+
+        <button class="launcher-card" type="button" id="launch-continue-btn" hidden>
+          <div class="launcher-card-ico">
+            <svg class="ico" viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M8 13h8M8 17h5"/></svg>
+          </div>
+          <div class="launcher-card-copy">
+            <strong id="launch-continue-title">Continue current draft</strong>
+            <span id="launch-continue-meta">Resume editing</span>
+          </div>
+          <span class="launcher-arrow" aria-hidden="true">→</span>
+        </button>
+      </div>
+
+      <div class="launcher-recent" id="launcher-recent-wrap" hidden>
+        <div class="mono-label launcher-recent-label">Previous work</div>
+        <ul class="launcher-recent-list" id="launcher-recent-list"></ul>
+      </div>
+
+      <div class="launcher-foot">
+        <button class="launcher-link" type="button" id="launch-sample-btn">Try sample report</button>
+        <button class="launcher-link" type="button" id="launch-bin-btn" hidden>Recovery bin (<span id="launch-bin-count">0</span>)</button>
+        <button class="launcher-link" type="button" data-close-dialog="workspace-launcher">Dismiss</button>
       </div>
     </div>
   </div>

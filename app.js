@@ -25,7 +25,7 @@
      ------------------------------------------------------------------------ */
   const CONFIG = {
     dbName: 'plainform_db',
-    dbVersion: 1,
+    dbVersion: 2,
     prefKey: 'plainform.prefs.v2',
     legacyNotesKey: 'plainform.notes.v1',
     legacyPrefsKey: 'plainform.prefs.v1',
@@ -284,6 +284,7 @@ Online subscriptions now represent nearly half of total revenue and carry the hi
       storageMode: 'indexeddb', // 'indexeddb' | 'memory'
       currentNoteId: null,
       notes: [],
+      trash: [],
       searchQuery: '',
       dirty: false
     },
@@ -298,6 +299,7 @@ Online subscriptions now represent nearly half of total revenue and carry the hi
     ui: {
       inWorkspace: false,
       railOpen: false,
+      railTab: 'notes',       // 'notes' | 'bin'
       mobileView: 'both',
       activeStage: -1
     }
@@ -358,7 +360,9 @@ Online subscriptions now represent nearly half of total revenue and carry the hi
     assetCount: $('asset-count'),
     assetList: $('asset-list'),
     noteList: $('note-list'),
+    binList: $('bin-list'),
     noteCount: $('note-count'),
+    binCount: $('bin-count'),
     noteSearch: $('note-search'),
     railSearchWrap: $('rail-search-wrap'),
     storageInfo: $('storage-info'),
@@ -381,6 +385,10 @@ Online subscriptions now represent nearly half of total revenue and carry the hi
         }
         if (!db.objectStoreNames.contains('kv')) {
           db.createObjectStore('kv', { keyPath: 'key' });
+        }
+        if (!db.objectStoreNames.contains('trash')) {
+          const trash = db.createObjectStore('trash', { keyPath: 'id' });
+          trash.createIndex('deletedAt', 'deletedAt');
         }
       };
       req.onsuccess = () => resolve(req.result);
@@ -489,7 +497,12 @@ Online subscriptions now represent nearly half of total revenue and carry the hi
 
       const notes = await idbOp('notes', 'readonly', os => os.getAll());
       store.persistence.notes = Array.isArray(notes) ? notes : [];
+      const trash = store.persistence.db.objectStoreNames.contains('trash')
+        ? await idbOp('trash', 'readonly', os => os.getAll())
+        : [];
+      store.persistence.trash = Array.isArray(trash) ? trash : [];
       renderNoteList();
+      renderBinList();
 
       const draft = await idbOp('kv', 'readonly', os => os.get('draft'));
       if (draft && draft.value && typeof draft.value.source === 'string') {
@@ -1349,13 +1362,51 @@ Online subscriptions now represent nearly half of total revenue and carry the hi
     dom.paperPagesLabel.textContent = `~${pages} page${pages === 1 ? '' : 's'}`;
   }
 
+  function formatRelativeTime(ts) {
+    if (!ts) return '';
+    const diff = Math.max(0, Date.now() - ts);
+    const mins = Math.floor(diff / 60000);
+    if (mins < 1) return 'just now';
+    if (mins < 60) return `${mins}m ago`;
+    const hrs = Math.floor(mins / 60);
+    if (hrs < 24) return `${hrs}h ago`;
+    const days = Math.floor(hrs / 24);
+    if (days < 7) return `${days}d ago`;
+    return new Date(ts).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+  }
+
   function renderEmptyState() {
     const empty = document.createElement('div');
     empty.className = 'paper-empty';
     empty.innerHTML = `
       <h2>Your thoughts, composed.</h2>
       <p>Paste a conversation to begin. Equations, tables and images will appear here.</p>
-      <button type="button" class="empty-sample-btn" id="empty-sample-btn">Load sample document</button>`;
+      <button type="button" class="empty-sample-btn" id="empty-sample-btn">Load sample report</button>`;
+    const recents = [...store.persistence.notes]
+      .sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0))
+      .slice(0, 3);
+    if (recents.length) {
+      const box = document.createElement('div');
+      box.className = 'empty-recent';
+      const lbl = document.createElement('div');
+      lbl.className = 'empty-recent-label';
+      lbl.textContent = 'Previous work';
+      box.append(lbl);
+      recents.forEach(note => {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'empty-recent-item';
+        const name = document.createElement('span');
+        name.textContent = note.title || 'Untitled document';
+        name.style.cssText = 'overflow:hidden;text-overflow:ellipsis;white-space:nowrap;';
+        const time = document.createElement('small');
+        time.textContent = formatRelativeTime(note.updatedAt);
+        btn.append(name, time);
+        btn.addEventListener('click', () => openSavedNote(note.id));
+        box.append(btn);
+      });
+      empty.append(box);
+    }
     dom.out.replaceChildren(empty);
     empty.querySelector('#empty-sample-btn')?.addEventListener('click', loadSampleDocument);
     dom.paperPagesLabel.textContent = 'Empty';
@@ -2203,7 +2254,7 @@ ${clone.outerHTML}
     const filtered = q ? sorted.filter(n => (n.title || '').toLowerCase().includes(q) || (n.source || '').toLowerCase().includes(q)) : sorted;
 
     dom.noteCount.textContent = String(store.persistence.notes.length);
-    dom.railSearchWrap.hidden = store.persistence.notes.length < 3;
+    dom.railSearchWrap.hidden = store.ui.railTab === 'bin' || store.persistence.notes.length < 3;
     dom.noteList.innerHTML = '';
 
     if (!filtered.length) {
@@ -2331,27 +2382,305 @@ ${clone.outerHTML}
     if (window.innerWidth <= 1024) setRailOpen(false);
   }
 
+  function setRailTab(tab) {
+    store.ui.railTab = tab === 'bin' ? 'bin' : 'notes';
+    const isBin = store.ui.railTab === 'bin';
+    document.querySelectorAll('[data-rail-tab]').forEach(btn => {
+      const on = btn.dataset.railTab === store.ui.railTab;
+      btn.setAttribute('aria-selected', String(on));
+      btn.setAttribute('aria-pressed', String(on));
+    });
+    dom.noteList.hidden = isBin;
+    dom.binList.hidden = !isBin;
+    $('rail-notes-actions').hidden = isBin;
+    $('rail-notes-foot').hidden = isBin;
+    $('rail-bin-foot').hidden = !isBin;
+    $('empty-bin-btn').disabled = store.persistence.trash.length === 0;
+    dom.railSearchWrap.hidden = isBin || store.persistence.notes.length < 3;
+    if (isBin) renderBinList();
+    else renderNoteList();
+  }
+
+  function renderBinList() {
+    const sorted = [...store.persistence.trash].sort((a, b) => (b.deletedAt || 0) - (a.deletedAt || 0));
+    if (dom.binCount) dom.binCount.textContent = String(sorted.length);
+    const emptyBtn = $('empty-bin-btn');
+    if (emptyBtn) emptyBtn.disabled = sorted.length === 0;
+    if (!dom.binList) return;
+    dom.binList.innerHTML = '';
+
+    if (!sorted.length) {
+      const empty = document.createElement('li');
+      empty.className = 'note-empty';
+      empty.textContent = 'Recovery bin is empty. Deleted notes stay here so you can restore them anytime.';
+      dom.binList.append(empty);
+      return;
+    }
+
+    sorted.forEach(item => {
+      const li = document.createElement('li');
+      li.className = 'note-item';
+      const info = document.createElement('div');
+      info.className = 'note-open';
+      const title = document.createElement('span');
+      title.className = 'note-title';
+      title.textContent = item.title || 'Untitled document';
+      const meta = document.createElement('span');
+      meta.className = 'note-meta';
+      meta.textContent = `Deleted ${formatRelativeTime(item.deletedAt)}`;
+      info.append(title, meta);
+
+      const acts = document.createElement('div');
+      acts.className = 'bin-actions';
+      const resBtn = document.createElement('button');
+      resBtn.type = 'button';
+      resBtn.className = 'bin-act-btn';
+      resBtn.textContent = 'Restore';
+      resBtn.title = `Restore ${title.textContent}`;
+      resBtn.addEventListener('click', () => restoreFromBin(item.id));
+
+      const permBtn = document.createElement('button');
+      permBtn.type = 'button';
+      permBtn.className = 'bin-act-btn is-del';
+      permBtn.textContent = 'Delete';
+      permBtn.title = `Delete ${title.textContent} permanently`;
+      permBtn.addEventListener('click', () => permanentlyDeleteFromBin(item.id));
+
+      acts.append(resBtn, permBtn);
+      li.append(info, acts);
+      dom.binList.append(li);
+    });
+  }
+
+  async function moveToTrash(noteObj) {
+    const entry = { ...noteObj, deletedAt: Date.now() };
+    store.persistence.trash = [entry, ...store.persistence.trash.filter(x => x.id !== entry.id)];
+    if (store.persistence.storageMode === 'indexeddb') {
+      try {
+        await idbOp('trash', 'readwrite', os => os.put(entry));
+      } catch {}
+    }
+    renderBinList();
+    return entry;
+  }
+
+  async function restoreFromBin(id) {
+    const entry = store.persistence.trash.find(x => x.id === id);
+    if (!entry) return;
+    const { deletedAt, ...restored } = entry;
+    restored.updatedAt = Date.now();
+    store.persistence.trash = store.persistence.trash.filter(x => x.id !== id);
+    store.persistence.notes = [restored, ...store.persistence.notes.filter(x => x.id !== restored.id)];
+    if (store.persistence.storageMode === 'indexeddb') {
+      try {
+        await idbOp('trash', 'readwrite', os => os.delete(id));
+        await idbOp('notes', 'readwrite', os => os.put(restored));
+      } catch {}
+    }
+    renderBinList();
+    renderNoteList();
+    renderDocument();
+    notify(`Restored “${restored.title}” from Recovery Bin.`, {
+      variant: 'accent',
+      duration: 5000,
+      actionLabel: 'Open',
+      onAction: () => openSavedNote(restored.id)
+    });
+  }
+
+  async function permanentlyDeleteFromBin(id) {
+    const entry = store.persistence.trash.find(x => x.id === id);
+    if (!entry) return;
+    const choice = await confirmAction({
+      title: 'Delete permanently?',
+      message: `“${entry.title || 'Untitled document'}” will be removed from the Recovery Bin and cannot be recovered.`,
+      buttons: [
+        { label: 'Cancel', value: 'cancel' },
+        { label: 'Delete forever', value: 'delete', variant: 'btn-danger' }
+      ]
+    });
+    if (choice !== 'delete') return;
+    store.persistence.trash = store.persistence.trash.filter(x => x.id !== id);
+    if (store.persistence.storageMode === 'indexeddb') {
+      try { await idbOp('trash', 'readwrite', os => os.delete(id)); } catch {}
+    }
+    renderBinList();
+    notify(`Permanently deleted “${entry.title || 'Untitled document'}”.`);
+  }
+
+  async function emptyBin() {
+    if (!store.persistence.trash.length) return;
+    const count = store.persistence.trash.length;
+    const choice = await confirmAction({
+      title: 'Empty recovery bin?',
+      message: `All ${count} item${count === 1 ? '' : 's'} in the Recovery Bin will be permanently deleted.`,
+      buttons: [
+        { label: 'Cancel', value: 'cancel' },
+        { label: 'Empty bin', value: 'empty', variant: 'btn-danger' }
+      ]
+    });
+    if (choice !== 'empty') return;
+    store.persistence.trash = [];
+    if (store.persistence.storageMode === 'indexeddb') {
+      try { await idbOp('trash', 'readwrite', os => os.clear()); } catch {}
+    }
+    renderBinList();
+    notify('Recovery bin emptied.');
+  }
+
+  async function deleteCurrentNote() {
+    const savedNote = store.persistence.currentNoteId
+      ? store.persistence.notes.find(n => n.id === store.persistence.currentNoteId)
+      : null;
+    if (!savedNote && !store.editor.source.trim() && !store.editor.title.trim()) {
+      return notify('No note to delete.');
+    }
+    const label = savedNote?.title || store.editor.title.trim() || deriveTitle(store.editor.source);
+    const choice = await confirmAction({
+      title: 'Delete this note?',
+      message: `“${label}” will be moved to the Recovery Bin. You can restore it anytime from Notes → Bin.`,
+      buttons: [
+        { label: 'Cancel', value: 'cancel' },
+        { label: 'Move to Bin', value: 'delete', variant: 'btn-danger' }
+      ]
+    });
+    if (choice !== 'delete') return;
+
+    const snapshot = savedNote
+      ? { ...savedNote }
+      : {
+          id: `n_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+          title: label,
+          source: store.editor.source,
+          createdAt: Date.now(),
+          updatedAt: Date.now(),
+          documentTheme: store.settings.theme,
+          fontSize: store.settings.fontSize,
+          pageSize: store.settings.pageSize,
+          orientation: store.settings.orientation,
+          assets: serializeAssets(),
+          version: 1
+        };
+
+    await moveToTrash(snapshot);
+    if (savedNote) {
+      store.persistence.notes = store.persistence.notes.filter(x => x.id !== savedNote.id);
+      if (store.persistence.storageMode === 'indexeddb') {
+        try { await idbOp('notes', 'readwrite', os => os.delete(savedNote.id)); } catch {}
+      }
+    }
+
+    store.persistence.currentNoteId = null;
+    store.editor.title = '';
+    store.editor.source = '';
+    store.editor.lastSavedSignature = '\x00\x00' + '0';
+    store.editor.resetPoint = null;
+    store.persistence.dirty = false;
+    dom.docName.value = '';
+    dom.ta.value = '';
+    store.assets.map.clear();
+    resetHistory('');
+    renderAssetStrip();
+    renderNoteList();
+    renderDocument();
+    persistDraft();
+    notify(`Moved “${label}” to Recovery Bin.`, {
+      duration: 6000,
+      actionLabel: 'Undo',
+      onAction: async () => {
+        await restoreFromBin(snapshot.id);
+        await openSavedNote(snapshot.id);
+      }
+    });
+  }
+
   async function deleteSavedNote(id) {
     const note = store.persistence.notes.find(n => n.id === id);
     if (!note) return;
-    store.persistence.notes = store.persistence.notes.filter(n => n.id !== id);
-    if (store.persistence.currentNoteId === id) store.persistence.currentNoteId = null;
+    const choice = await confirmAction({
+      title: 'Delete this note?',
+      message: `“${note.title || 'Untitled document'}” will be moved to the Recovery Bin. You can restore it anytime.`,
+      buttons: [
+        { label: 'Cancel', value: 'cancel' },
+        { label: 'Move to Bin', value: 'delete', variant: 'btn-danger' }
+      ]
+    });
+    if (choice !== 'delete') return;
+
+    await moveToTrash(note);
+    store.persistence.notes = store.persistence.notes.filter(x => x.id !== id);
+    if (store.persistence.currentNoteId === id) {
+      store.persistence.currentNoteId = null;
+      store.editor.title = '';
+      store.editor.source = '';
+      dom.docName.value = '';
+      dom.ta.value = '';
+      resetHistory('');
+      renderDocument();
+      persistDraft();
+    }
     if (store.persistence.storageMode === 'indexeddb') {
       try { await idbOp('notes', 'readwrite', os => os.delete(id)); } catch {}
     }
     renderNoteList();
-    notify(`Deleted “${note.title}”.`, {
+    notify(`Moved “${note.title}” to Recovery Bin.`, {
       duration: 6000,
       actionLabel: 'Undo',
-      onAction: async () => {
-        store.persistence.notes.push(note);
-        if (store.persistence.storageMode === 'indexeddb') {
-          try { await idbOp('notes', 'readwrite', os => os.put(note)); } catch {}
-        }
-        renderNoteList();
-        notify(`Restored “${note.title}”.`);
-      }
+      onAction: () => restoreFromBin(note.id)
     });
+  }
+
+  function openWorkspaceLauncher() {
+    const hasDraft = Boolean(store.editor.source.trim() || store.editor.title.trim());
+    const contBtn = $('launch-continue-btn');
+    contBtn.hidden = !hasDraft;
+    if (hasDraft) {
+      const title = store.editor.title.trim() || deriveTitle(store.editor.source);
+      const words = store.editor.source.trim() ? store.editor.source.trim().split(/\s+/).length : 0;
+      $('launch-continue-title').textContent = `Continue “${title}”`;
+      $('launch-continue-meta').textContent = `${words.toLocaleString()} word${words === 1 ? '' : 's'} · ${CONFIG.themeLabels[store.settings.theme] || 'Classic'}`;
+    }
+
+    const recents = [...store.persistence.notes]
+      .sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0))
+      .slice(0, 4);
+    const wrap = $('launcher-recent-wrap');
+    const list = $('launcher-recent-list');
+    wrap.hidden = recents.length === 0;
+    list.innerHTML = '';
+    const dotColors = { 'classic': '#F8F4EA', 'dark-classic': '#000000', 'essential': '#FFFFFF' };
+    recents.forEach(note => {
+      const li = document.createElement('li');
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'launcher-recent-item';
+      const left = document.createElement('span');
+      left.className = 'launcher-recent-left';
+      const dot = document.createElement('span');
+      dot.className = 'launcher-theme-dot';
+      dot.style.background = dotColors[note.documentTheme] || '#F8F4EA';
+      const name = document.createElement('span');
+      name.className = 'launcher-recent-title';
+      name.textContent = note.title || 'Untitled document';
+      left.append(dot, name);
+      const time = document.createElement('span');
+      time.className = 'launcher-recent-time';
+      time.textContent = formatRelativeTime(note.updatedAt);
+      btn.append(left, time);
+      btn.addEventListener('click', () => {
+        closeDialog('workspace-launcher');
+        openSavedNote(note.id);
+      });
+      li.append(btn);
+      list.append(li);
+    });
+
+    const binBtn = $('launch-bin-btn');
+    const binLen = store.persistence.trash.length;
+    binBtn.hidden = binLen === 0;
+    $('launch-bin-count').textContent = String(binLen);
+
+    openDialog('workspace-launcher');
   }
 
   async function startNewNote() {
@@ -2513,11 +2842,13 @@ ${clone.outerHTML}
     if (withSample) loadSampleDocument();
     dom.app.hidden = false;
     dom.cover.classList.add('is-leaving');
+    const showLauncher = !withSample;
     setTimeout(() => {
       dom.cover.hidden = true;
-      dom.ta.focus({ preventScroll: true });
       updatePageEstimate();
-    }, REDUCED_MOTION ? 0 : 280);
+      if (showLauncher) openWorkspaceLauncher();
+      else dom.ta.focus({ preventScroll: true });
+    }, REDUCED_MOTION ? 0 : 260);
   }
 
   function returnToCover() {
@@ -2684,12 +3015,40 @@ ${clone.outerHTML}
       document.querySelectorAll('.story-step').forEach(s => io.observe(s));
     }
 
-    // Notes rail
+    // Notes rail & Recovery Bin
     dom.railToggleBtn.addEventListener('click', () => setRailOpen(!store.ui.railOpen));
     $('rail-close-btn').addEventListener('click', () => setRailOpen(false));
     $('rail-backdrop').addEventListener('click', () => setRailOpen(false));
+    document.querySelectorAll('[data-rail-tab]').forEach(btn =>
+      btn.addEventListener('click', () => setRailTab(btn.dataset.railTab)));
+    $('empty-bin-btn').addEventListener('click', emptyBin);
     $('save-btn').addEventListener('click', saveCurrentNote);
     $('new-btn').addEventListener('click', startNewNote);
+
+    // Always-visible workspace header New / Delete / Recent buttons
+    $('ws-new-btn').addEventListener('click', startNewNote);
+    $('ws-delete-btn').addEventListener('click', deleteCurrentNote);
+    $('ws-recent-btn').addEventListener('click', openWorkspaceLauncher);
+
+    // Workspace Launch Hub actions
+    $('launch-new-btn').addEventListener('click', () => {
+      closeDialog('workspace-launcher');
+      startNewNote();
+    });
+    $('launch-continue-btn').addEventListener('click', () => {
+      closeDialog('workspace-launcher');
+      dom.ta.focus();
+    });
+    $('launch-sample-btn').addEventListener('click', () => {
+      closeDialog('workspace-launcher');
+      loadSampleDocument();
+      dom.ta.focus();
+    });
+    $('launch-bin-btn').addEventListener('click', () => {
+      closeDialog('workspace-launcher');
+      setRailTab('bin');
+      setRailOpen(true);
+    });
     dom.noteSearch.addEventListener('input', e => {
       store.persistence.searchQuery = e.target.value;
       renderNoteList();
@@ -2981,7 +3340,7 @@ ${clone.outerHTML}
 
       if (e.key === 'Escape') {
         closeAllPopovers();
-        ['shortcuts-dialog', 'privacy-dialog', 'confirm-dialog'].forEach(closeDialog);
+        ['shortcuts-dialog', 'privacy-dialog', 'confirm-dialog', 'workspace-launcher'].forEach(closeDialog);
         if (store.ui.railOpen && window.innerWidth <= 1024) setRailOpen(false);
         return;
       }
