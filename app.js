@@ -2439,8 +2439,8 @@ ${clone.outerHTML}
 
   function syncAutoTitle() {
     if (store.editor.titleLocked) return;
-    const isEmptySaved = store.persistence.currentNoteId && !hasNoteContent();
-    const next = hasNoteContent() ? deriveTitle(store.editor.source) : (isEmptySaved ? 'Untitled' : '');
+    if (!hasNoteContent()) return; // preserve Untitled, Untitled 2, Untitled 3... while empty
+    const next = deriveTitle(store.editor.source);
     if (next !== store.editor.title) {
       store.editor.title = next;
       dom.docName.value = next;
@@ -3275,10 +3275,10 @@ ${clone.outerHTML}
       });
     };
 
-    const appendNoteRow = (note, depth) => {
+    const appendNoteRow = (note, container, parentDepth, isUnfiled = false) => {
       const row = document.createElement('div');
-      row.className = `tree-row note-item${note.id === store.persistence.currentNoteId ? ' active' : ''}`;
-      row.style.setProperty('--depth', String(depth));
+      row.className = `tree-row note-item${isUnfiled ? ' is-unfiled' : ''}${note.id === store.persistence.currentNoteId ? ' active' : ''}`;
+      if (!isUnfiled) row.style.setProperty('--parent-depth', String(parentDepth));
       row.draggable = true;
       row.dataset.noteId = note.id;
       row.addEventListener('dragstart', e => {
@@ -3337,7 +3337,7 @@ ${clone.outerHTML}
       });
 
       row.append(openBtn, delBtn, moreBtn);
-      dom.noteList.append(row);
+      (container || dom.noteList).append(row);
     };
 
     // 1. Collapsible FOLDERS section with "+ New folder"
@@ -3362,7 +3362,7 @@ ${clone.outerHTML}
     fHead.append(fToggle, fAdd);
     dom.noteList.append(fHead);
 
-    const appendFolderBranch = (parentId, depth) => {
+    const appendFolderBranch = (parentId, depth, container = dom.noteList) => {
       const children = store.persistence.folders
         .filter(f => (f.parentId || null) === parentId)
         .sort((a, b) => a.name.localeCompare(b.name));
@@ -3375,7 +3375,7 @@ ${clone.outerHTML}
         const childFolders = store.persistence.folders.filter(f => (f.parentId || null) === folder.id);
         const isOpen = q ? true : store.persistence.openFolderIds.has(folder.id);
         const row = document.createElement('div');
-        row.className = 'tree-row';
+        row.className = 'tree-row tree-folder';
         row.style.setProperty('--depth', String(depth));
         row.draggable = true;
         row.dataset.folderId = folder.id;
@@ -3387,13 +3387,9 @@ ${clone.outerHTML}
         const chev = document.createElement('button');
         chev.type = 'button';
         chev.className = 'tree-chev';
-        if (childFolders.length) {
-          chev.setAttribute('aria-label', isOpen ? `Collapse ${folder.name}` : `Expand ${folder.name}`);
-          chev.innerHTML = isOpen ? SVG_CHEV_DOWN : SVG_CHEV_RIGHT;
-          chev.addEventListener('click', e => { e.stopPropagation(); toggleFolderOpen(folder.id); });
-        } else {
-          chev.style.visibility = 'hidden';
-        }
+        chev.setAttribute('aria-label', isOpen ? `Collapse ${folder.name}` : `Expand ${folder.name}`);
+        chev.innerHTML = isOpen ? SVG_CHEV_DOWN : SVG_CHEV_RIGHT;
+        chev.addEventListener('click', e => { e.stopPropagation(); toggleFolderOpen(folder.id); });
 
         const fBtn = document.createElement('button');
         fBtn.type = 'button';
@@ -3460,19 +3456,23 @@ ${clone.outerHTML}
         });
 
         row.append(chev, fBtn, cnt, addHereBtn, moreBtn);
-        dom.noteList.append(row);
+        container.append(row);
 
         if (isOpen) {
-          appendFolderBranch(folder.id, depth + 1);
+          const branch = document.createElement('div');
+          branch.className = 'tree-children';
+          branch.style.setProperty('--parent-depth', String(depth));
+          appendFolderBranch(folder.id, depth + 1, branch);
           const folderNotes = filteredNotes.filter(n => (n.folderId || null) === folder.id);
-          folderNotes.forEach(n => appendNoteRow(n, depth + 1));
+          folderNotes.forEach(n => appendNoteRow(n, branch, depth, false));
           if (!childFolders.length && !folderNotes.length && !q) {
             const emptyHint = document.createElement('div');
             emptyHint.className = 'cgpt-empty-sec';
-            emptyHint.style.paddingLeft = `${28 + (depth + 1) * 14}px`;
+            emptyHint.style.paddingLeft = `${51 + depth * 16}px`;
             emptyHint.textContent = 'No notes yet — click + to add one.';
-            dom.noteList.append(emptyHint);
+            branch.append(emptyHint);
           }
+          container.append(branch);
         }
       });
     };
@@ -3525,7 +3525,7 @@ ${clone.outerHTML}
       emp.textContent = q ? 'No matching files.' : 'Notes outside folders appear here.';
       dom.noteList.append(emp);
     } else {
-      unfiledNotes.forEach(n => appendNoteRow(n, 0));
+      unfiledNotes.forEach(n => appendNoteRow(n, dom.noteList, 0, true));
     }
   }
 
@@ -4172,12 +4172,12 @@ ${clone.outerHTML}
     openDialog('workspace-launcher');
   }
 
-  function isEmptyUntitledInFolder(note, folderId) {
-    if ((note.folderId || null) !== (folderId || null)) return false;
-    const noText = !(note.source || '').trim();
-    const noAssets = !Array.isArray(note.assets) || note.assets.length === 0;
-    const untitled = !note.title || note.title === 'Untitled' || note.title === 'Untitled document';
-    return noText && noAssets && untitled && !note.titleLocked;
+  function nextUntitledName() {
+    const used = new Set(store.persistence.notes.map(n => (n.title || '').trim()));
+    if (!used.has('Untitled')) return 'Untitled';
+    let idx = 2;
+    while (used.has(`Untitled ${idx}`)) idx++;
+    return `Untitled ${idx}`;
   }
 
   async function startNewNote(targetFolderId = undefined) {
@@ -4211,21 +4211,11 @@ ${clone.outerHTML}
     store.persistence.activeFolderId = null;
     if (store.ui.railTab === 'bin') setRailTab('notes');
 
-    // Reuse an existing empty Untitled file in the target folder instead of creating duplicates
-    const existingEmpty = store.persistence.notes.find(n => isEmptyUntitledInFolder(n, folderId));
-    if (existingEmpty) {
-      store.persistence.dirty = false;
-      await openSavedNote(existingEmpty.id);
-      if (window.innerWidth > 860) setRailOpen(true);
-      dom.ta.focus();
-      notify('New note ready');
-      return;
-    }
-
+    const title = nextUntitledName();
     const now = Date.now();
     const note = {
       id: `n_${now}_${Math.random().toString(36).slice(2, 6)}`,
-      title: 'Untitled',
+      title,
       titleLocked: false,
       folderId,
       source: '',
@@ -4251,16 +4241,16 @@ ${clone.outerHTML}
 
     store.persistence.notes = [note, ...store.persistence.notes];
     store.persistence.currentNoteId = note.id;
-    store.editor.title = 'Untitled';
+    store.editor.title = title;
     store.editor.titleLocked = false;
     store.editor.source = '';
     store.persistence.dirty = false;
-    dom.docName.value = 'Untitled';
+    dom.docName.value = title;
     dom.ta.value = '';
     store.assets.map.clear();
     store.editor.lastSavedSignature = currentSignature();
     resetHistory('');
-    store.editor.resetPoint = { title: 'Untitled', source: '', assets: [] };
+    store.editor.resetPoint = { title, source: '', assets: [] };
     renderAssetStrip();
     renderNoteList();
     if (store.ui.railTab === 'recent') renderRecentList();
@@ -4268,8 +4258,11 @@ ${clone.outerHTML}
     renderDocument();
     await persistDraft();
     setSaveStatus('saved', 'Saved');
+    // Scroll newly created note into view & focus editor
+    const rowEl = dom.noteList.querySelector(`[data-note-id="${note.id}"]`);
+    rowEl?.scrollIntoView({ block: 'nearest' });
     dom.ta.focus();
-    notify('New note ready');
+    notify(`Created ${title}`);
   }
 
   async function loadSampleDocument({ forceConfirm = false } = {}) {
