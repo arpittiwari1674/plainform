@@ -3024,7 +3024,26 @@ ${clone.outerHTML}
     }
   }
 
+  function runIntroEntrance() {
+    const veil = $('intro-veil');
+    if (!veil) return;
+    if (REDUCED_MOTION) {
+      veil.remove();
+      return;
+    }
+    let dismissed = false;
+    const dismiss = () => {
+      if (dismissed) return;
+      dismissed = true;
+      veil.classList.add('is-done');
+      setTimeout(() => veil.remove(), 460);
+    };
+    veil.addEventListener('click', dismiss, { once: true });
+    setTimeout(dismiss, 1020);
+  }
+
   async function boot() {
+    runIntroEntrance();
     loadPrefsSync();
     applySplit(store.settings.splitPct);
     applyDocumentAppearance();
