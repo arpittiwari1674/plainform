@@ -290,7 +290,8 @@ Online subscriptions now represent nearly half of total revenue and carry the hi
       folders: [],
       trash: [],
       openFolderIds: new Set(),
-      activeFolderId: null,     // null = All notes, '__unfiled__' = Unfiled, or folder id
+      foldersSectionOpen: true,
+      activeFolderId: null,     // folder id currently shown in main-area folder view, or null
       searchQuery: '',
       dirty: false
     },
@@ -449,6 +450,7 @@ Online subscriptions now represent nearly half of total revenue and carry the hi
       if (Array.isArray(p.openFolderIds)) {
         store.persistence.openFolderIds = new Set(p.openFolderIds.filter(x => typeof x === 'string'));
       }
+      if (typeof p.foldersSectionOpen === 'boolean') store.persistence.foldersSectionOpen = p.foldersSectionOpen;
       if (typeof p.splitPct === 'number' && p.splitPct >= 24 && p.splitPct <= 64) store.settings.splitPct = p.splitPct;
     } catch {}
   }
@@ -462,6 +464,7 @@ Online subscriptions now represent nearly half of total revenue and carry the hi
         orientation: store.settings.orientation,
         viewLayout: store.settings.viewLayout,
         openFolderIds: [...store.persistence.openFolderIds],
+        foldersSectionOpen: store.persistence.foldersSectionOpen,
         splitPct: store.settings.splitPct
       }));
     } catch {}
@@ -729,10 +732,14 @@ Online subscriptions now represent nearly half of total revenue and carry the hi
   }
 
   function closeAllPopovers() {
-    dom.fsPopover.hidden = true;
-    dom.fsMenuBtn.setAttribute('aria-expanded', 'false');
-    dom.imgPopover.hidden = true;
-    dom.imgMenuBtn.setAttribute('aria-expanded', 'false');
+    if (dom.fsPopover) dom.fsPopover.hidden = true;
+    dom.fsMenuBtn?.setAttribute('aria-expanded', 'false');
+    if (dom.imgPopover) dom.imgPopover.hidden = true;
+    dom.imgMenuBtn?.setAttribute('aria-expanded', 'false');
+    if ($('editor-more-popover')) $('editor-more-popover').hidden = true;
+    $('editor-more-btn')?.setAttribute('aria-expanded', 'false');
+    if ($('export-popover')) $('export-popover').hidden = true;
+    $('export-menu-btn')?.setAttribute('aria-expanded', 'false');
   }
 
   /* 5. CLIPBOARD EXTRACTION (Rich ChatGPT / KaTeX / MathJax / HTML)
@@ -1544,41 +1551,31 @@ Online subscriptions now represent nearly half of total revenue and carry the hi
     return new Date(ts).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
   }
 
+  function updateExportAvailability() {
+    const empty = !store.editor.source.trim();
+    const busy = ['preparing', 'rendering', 'building', 'downloading'].includes(store.exportState.phase);
+    if (dom.paperPagesLabel) dom.paperPagesLabel.hidden = empty;
+    const emBtn = $('export-menu-btn');
+    if (emBtn) emBtn.disabled = empty || busy;
+    if (dom.pdfBtn) dom.pdfBtn.disabled = empty || busy;
+    ['export-png-btn', 'export-jpg-btn', 'print-btn', 'copy-btn'].forEach(id => {
+      const el = $(id);
+      if (el) el.disabled = empty || busy;
+    });
+  }
+
   function renderEmptyState() {
     const empty = document.createElement('div');
     empty.className = 'paper-empty';
     empty.innerHTML = `
       <h2>Your thoughts, composed.</h2>
       <p>Paste a conversation to begin. Equations, tables and images will appear here.</p>
-      <button type="button" class="empty-sample-btn" id="empty-sample-btn">Load sample report</button>`;
-    const recents = [...store.persistence.notes]
-      .sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0))
-      .slice(0, 3);
-    if (recents.length) {
-      const box = document.createElement('div');
-      box.className = 'empty-recent';
-      const lbl = document.createElement('div');
-      lbl.className = 'empty-recent-label';
-      lbl.textContent = 'Previous work';
-      box.append(lbl);
-      recents.forEach(note => {
-        const btn = document.createElement('button');
-        btn.type = 'button';
-        btn.className = 'empty-recent-item';
-        const name = document.createElement('span');
-        name.textContent = note.title || 'Untitled document';
-        name.style.cssText = 'overflow:hidden;text-overflow:ellipsis;white-space:nowrap;';
-        const time = document.createElement('small');
-        time.textContent = formatRelativeTime(note.updatedAt);
-        btn.append(name, time);
-        btn.addEventListener('click', () => openSavedNote(note.id));
-        box.append(btn);
-      });
-      empty.append(box);
-    }
+      <button type="button" class="empty-sample-btn" id="empty-sample-btn">Try a sample</button>`;
     dom.out.replaceChildren(empty);
     empty.querySelector('#empty-sample-btn')?.addEventListener('click', loadSampleDocument);
-    dom.paperPagesLabel.textContent = 'Empty';
+    dom.paperPagesLabel.textContent = '';
+    dom.paperPagesLabel.hidden = true;
+    updateExportAvailability();
   }
 
   async function renderDocument() {
@@ -1591,6 +1588,7 @@ Online subscriptions now represent nearly half of total revenue and carry the hi
       renderEmptyState();
       return;
     }
+    updateExportAvailability();
 
     const { s, math } = extractParts(src, { preserveBlankLines: store.settings.viewMode !== 'plain' });
     const tables = (src.match(/^\|[\s:|-]+\|$/gm) || []).length;
@@ -1717,9 +1715,14 @@ Online subscriptions now represent nearly half of total revenue and carry the hi
   function setExportPhase(phase, buttonLabel = null) {
     store.exportState.phase = phase;
     const busy = ['preparing', 'rendering', 'building', 'downloading'].includes(phase);
-    dom.pdfBtn.disabled = busy;
-    const labelSpan = dom.pdfBtn.querySelector('span');
-    if (labelSpan) labelSpan.textContent = buttonLabel || 'PDF';
+    const emBtn = $('export-menu-btn');
+    const emLabel = emBtn?.querySelector('span');
+    if (emLabel) emLabel.textContent = busy && buttonLabel ? buttonLabel : 'Export';
+    if (dom.pdfBtn) {
+      const pdfLabel = dom.pdfBtn.querySelector('span');
+      if (pdfLabel) pdfLabel.textContent = busy && buttonLabel ? buttonLabel : 'Download PDF';
+    }
+    updateExportAvailability();
   }
 
   async function probeVectorServer() {
@@ -1732,9 +1735,6 @@ Online subscriptions now represent nearly half of total revenue and carry the hi
       if (data?.ok && data?.vectorPdf) {
         store.exportState.vectorAvailable = true;
         store.exportState.browserName = data.browser || 'Chromium';
-        dom.pdfEnginePill.textContent = 'Vector PDF';
-        dom.pdfEnginePill.classList.add('is-vector');
-        dom.pdfEnginePill.title = `Native vector PDF engine active (${store.exportState.browserName})`;
       }
     } catch {}
   }
@@ -2201,7 +2201,7 @@ ${clone.outerHTML}
 
       // Engine B: Faithful Paginated Client-Side PDF (standalone / offline)
       if (!window.jspdf?.jsPDF || !window.html2canvas) {
-        throw new Error('PDF libraries are unavailable. Open via node server.mjs or check vendor/ files.');
+        throw new Error('PDF export libraries could not load. Check your connection or reload the page.');
       }
 
       setExportPhase('rendering', 'Preparing…');
@@ -2481,15 +2481,17 @@ ${clone.outerHTML}
     targetEl.dataset.renaming = '1';
     const input = document.createElement('input');
     input.type = 'text';
-    input.className = 'inline-rename-input';
+    input.className = 'inline-rename-input is-win';
     input.maxLength = 120;
     input.value = currentName;
     input.setAttribute('aria-label', 'Rename');
     const prevDisplay = targetEl.style.display;
     targetEl.style.display = 'none';
     targetEl.parentNode.insertBefore(input, targetEl);
-    input.focus();
-    input.select();
+    requestAnimationFrame(() => {
+      input.focus();
+      input.setSelectionRange(0, input.value.length);
+    });
 
     let finished = false;
     const finish = save => {
@@ -2864,7 +2866,7 @@ ${clone.outerHTML}
   function closeCtxMenu() {
     if (activeCtxMenu) { activeCtxMenu.remove(); activeCtxMenu = null; }
   }
-  function openCtxMenu(anchorEl, items) {
+  function openCtxMenu(anchorEl, items, mouseEvent = null) {
     closeCtxMenu();
     const menu = document.createElement('div');
     menu.className = 'ctx-menu';
@@ -2912,22 +2914,326 @@ ${clone.outerHTML}
     };
     buildItems(items);
     document.body.append(menu);
-    const rect = anchorEl.getBoundingClientRect();
     const mw = menu.offsetWidth || 190;
     const mh = menu.offsetHeight || 200;
-    let left = Math.min(window.innerWidth - mw - 10, Math.max(8, rect.left));
-    let top = rect.bottom + 4;
-    if (top + mh > window.innerHeight - 10) top = Math.max(8, rect.top - mh - 4);
+    let left, top;
+    if (mouseEvent && typeof mouseEvent.clientX === 'number') {
+      left = Math.min(window.innerWidth - mw - 10, Math.max(8, mouseEvent.clientX));
+      top = Math.min(window.innerHeight - mh - 10, Math.max(8, mouseEvent.clientY));
+    } else {
+      const rect = anchorEl.getBoundingClientRect();
+      left = Math.min(window.innerWidth - mw - 10, Math.max(8, rect.left));
+      top = rect.bottom + 4;
+      if (top + mh > window.innerHeight - 10) top = Math.max(8, rect.top - mh - 4);
+    }
     menu.style.left = `${left}px`;
     menu.style.top = `${top}px`;
     activeCtxMenu = menu;
   }
 
+  async function duplicateFolderById(id) {
+    const srcFolder = store.persistence.folders.find(f => f.id === id);
+    if (!srcFolder) return null;
+    const now = Date.now();
+    const baseName = srcFolder.name.replace(/\s+\(copy(?:\s+\d+)?\)$/i, '');
+    let copyName = `${baseName} (copy)`.slice(0, 60);
+    let suffix = 2;
+    while (folderHasDuplicateSibling(copyName, srcFolder.parentId)) {
+      copyName = `${baseName} (copy ${suffix++})`.slice(0, 60);
+    }
+
+    const newFolders = [];
+    const newNotes = [];
+    const cloneBranch = (orig, parentId, overrideName = null) => {
+      const fid = `f_${now.toString(36)}_${Math.random().toString(36).slice(2, 7)}`;
+      const cloned = {
+        id: fid,
+        name: overrideName || orig.name,
+        parentId: parentId || null,
+        createdAt: now,
+        updatedAt: now
+      };
+      newFolders.push(cloned);
+      // Deep-copy all notes inside this folder (including images!)
+      store.persistence.notes
+        .filter(n => (n.folderId || null) === orig.id)
+        .forEach(n => {
+          newNotes.push({
+            ...n,
+            id: `n_${now}_${Math.random().toString(36).slice(2, 7)}`,
+            folderId: fid,
+            titleLocked: true,
+            assets: Array.isArray(n.assets) ? n.assets.map(a => ({ ...a })) : [],
+            createdAt: now,
+            updatedAt: now,
+            version: 2
+          });
+        });
+      // Clone child subfolders recursively
+      store.persistence.folders
+        .filter(c => (c.parentId || null) === orig.id)
+        .forEach(c => cloneBranch(c, fid));
+      return cloned;
+    };
+
+    const rootClone = cloneBranch(srcFolder, srcFolder.parentId, copyName);
+    if (store.persistence.storageMode === 'indexeddb') {
+      try {
+        for (const f of newFolders) await idbOp('folders', 'readwrite', os => os.put(f));
+        for (const n of newNotes) await idbOp('notes', 'readwrite', os => os.put(n));
+      } catch {
+        notify('Storage unavailable — could not duplicate folder.', { variant: 'error' });
+        return null;
+      }
+    }
+    store.persistence.folders = [...store.persistence.folders, ...newFolders];
+    store.persistence.notes = [...newNotes, ...store.persistence.notes];
+    store.persistence.openFolderIds.add(rootClone.id);
+    savePrefs();
+    renderNoteList();
+    notify(`Duplicated folder as “${copyName}” (${newNotes.length} note${newNotes.length === 1 ? '' : 's'}).`);
+    return rootClone;
+  }
+
+  function closeFolderView() {
+    store.persistence.activeFolderId = null;
+    const fv = $('folder-view');
+    const sc = $('split-container');
+    if (fv) fv.hidden = true;
+    if (sc) sc.hidden = false;
+    renderNoteList();
+  }
+
+  function openFolderView(folderId) {
+    const folder = store.persistence.folders.find(f => f.id === folderId);
+    if (!folder) { closeFolderView(); return; }
+    store.persistence.activeFolderId = folderId;
+    const fv = $('folder-view');
+    const sc = $('split-container');
+    if (sc) sc.hidden = true;
+    if (!fv) return;
+    fv.hidden = false;
+
+    const inner = document.createElement('div');
+    inner.className = 'fv-inner';
+
+    // Breadcrumb
+    const crumb = document.createElement('div');
+    crumb.className = 'fv-crumb';
+    const rootBtn = document.createElement('button');
+    rootBtn.type = 'button'; rootBtn.textContent = 'Folders';
+    rootBtn.addEventListener('click', closeFolderView);
+    crumb.append(rootBtn);
+    const chain = [];
+    let cur = folder;
+    const seen = new Set();
+    while (cur && !seen.has(cur.id)) {
+      seen.add(cur.id);
+      chain.unshift(cur);
+      cur = cur.parentId ? store.persistence.folders.find(x => x.id === cur.parentId) : null;
+    }
+    chain.forEach((f, idx) => {
+      const sep = document.createElement('span'); sep.textContent = '/';
+      crumb.append(sep);
+      if (idx === chain.length - 1) {
+        const curLbl = document.createElement('span');
+        curLbl.style.color = 'var(--text-primary)';
+        curLbl.textContent = f.name;
+        crumb.append(curLbl);
+      } else {
+        const btn = document.createElement('button');
+        btn.type = 'button'; btn.textContent = f.name;
+        btn.addEventListener('click', () => openFolderView(f.id));
+        crumb.append(btn);
+      }
+    });
+
+    const directNotes = store.persistence.notes
+      .filter(n => (n.folderId || null) === folder.id)
+      .sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
+    const childFolders = store.persistence.folders
+      .filter(f => (f.parentId || null) === folder.id)
+      .sort((a, b) => a.name.localeCompare(b.name));
+    const curDepth = getFolderDepth(folder.id);
+
+    // Header
+    const head = document.createElement('div');
+    head.className = 'fv-head';
+    const tWrap = document.createElement('div');
+    tWrap.className = 'fv-title-wrap';
+    tWrap.innerHTML = SVG_FOLDER_OPEN;
+    const tText = document.createElement('div');
+    const h2 = document.createElement('h2');
+    h2.textContent = folder.name;
+    h2.title = 'Double-click to rename folder';
+    h2.addEventListener('dblclick', () => beginInlineRename(h2, folder.name, async next => {
+      await renameFolderById(folder.id, next);
+      openFolderView(folder.id);
+    }));
+    const meta = document.createElement('div');
+    meta.className = 'fv-meta';
+    const latest = directNotes[0]?.updatedAt;
+    meta.textContent = `${directNotes.length} file${directNotes.length === 1 ? '' : 's'}${childFolders.length ? ` · ${childFolders.length} subfolder${childFolders.length === 1 ? '' : 's'}` : ''}${latest ? ` · Last edited ${formatRelativeTime(latest)}` : ''}`;
+    tText.append(h2, meta);
+    tWrap.append(tText);
+
+    const acts = document.createElement('div');
+    acts.className = 'fv-actions';
+    const newHere = document.createElement('button');
+    newHere.type = 'button';
+    newHere.className = 'btn btn-accent btn-sm';
+    newHere.id = 'fv-new-note-btn';
+    newHere.textContent = '+ New note here';
+    newHere.addEventListener('click', async () => {
+      const targetId = folder.id;
+      closeFolderView();
+      await startNewNote(targetId);
+    });
+    const moreBtn = document.createElement('button');
+    moreBtn.type = 'button';
+    moreBtn.className = 'btn btn-sm btn-icon';
+    moreBtn.innerHTML = SVG_MORE;
+    moreBtn.setAttribute('aria-label', `Actions for ${folder.name}`);
+    moreBtn.addEventListener('click', e => {
+      e.stopPropagation();
+      openCtxMenu(moreBtn, buildFolderMenuItems(folder, () => beginInlineRename(h2, folder.name, async next => {
+        await renameFolderById(folder.id, next);
+        openFolderView(folder.id);
+      }), curDepth));
+    });
+    acts.append(newHere, moreBtn);
+    head.append(tWrap, acts);
+    inner.append(crumb, head);
+
+    // Subfolders section if any
+    if (childFolders.length) {
+      const sl = document.createElement('div'); sl.className = 'fv-sec-lbl'; sl.textContent = 'Subfolders';
+      const sg = document.createElement('div'); sg.className = 'fv-grid';
+      childFolders.forEach(sf => {
+        const card = document.createElement('div'); card.className = 'fv-card';
+        const top = document.createElement('div'); top.className = 'fv-card-top';
+        top.innerHTML = SVG_FOLDER_CLOSED;
+        const st = document.createElement('strong'); st.textContent = sf.name;
+        top.append(st);
+        const foot = document.createElement('div'); foot.className = 'fv-card-foot';
+        const c = countNotesInFolderRecursive(sf.id);
+        foot.innerHTML = `<span>${c} file${c === 1 ? '' : 's'}</span><span>Level ${getFolderDepth(sf.id)}</span>`;
+        card.append(top, foot);
+        card.addEventListener('click', () => openFolderView(sf.id));
+        sg.append(card);
+      });
+      inner.append(sl, sg);
+    }
+
+    // Files section
+    const fl = document.createElement('div'); fl.className = 'fv-sec-lbl'; fl.textContent = 'Files in this folder';
+    inner.append(fl);
+    if (!directNotes.length) {
+      const emp = document.createElement('div'); emp.className = 'fv-empty';
+      emp.innerHTML = `<p>No notes in “${escHtml(folder.name)}” yet.</p>`;
+      const btn = document.createElement('button');
+      btn.type = 'button'; btn.className = 'btn btn-accent btn-sm';
+      btn.textContent = '+ New note here';
+      btn.addEventListener('click', async () => {
+        const targetId = folder.id;
+        closeFolderView();
+        await startNewNote(targetId);
+      });
+      emp.append(btn);
+      inner.append(emp);
+    } else {
+      const fg = document.createElement('div'); fg.className = 'fv-grid';
+      directNotes.forEach(note => {
+        const card = document.createElement('div'); card.className = 'fv-card';
+        const top = document.createElement('div'); top.className = 'fv-card-top';
+        top.innerHTML = SVG_FILE;
+        const nt = document.createElement('strong'); nt.textContent = note.title || 'Untitled document';
+        const mb = document.createElement('button');
+        mb.type = 'button'; mb.className = 'tree-more-btn'; mb.style.opacity = '1';
+        mb.innerHTML = SVG_MORE;
+        mb.setAttribute('aria-label', `Actions for ${nt.textContent}`);
+        mb.addEventListener('click', e => {
+          e.stopPropagation();
+          openCtxMenu(mb, buildNoteMenuItems(note, () => beginInlineRename(nt, note.title || 'Untitled document', next => renameNoteById(note.id, next))));
+        });
+        top.append(nt, mb);
+        const prev = document.createElement('div'); prev.className = 'fv-card-prev';
+        prev.textContent = extractPreviewSnippet(note.source);
+        const foot = document.createElement('div'); foot.className = 'fv-card-foot';
+        foot.innerHTML = `<span>${CONFIG.themeLabels[note.documentTheme] || 'Classic'} · ${note.pageSize || 'A4'}</span><span>${formatRelativeTime(note.updatedAt)}</span>`;
+        card.append(top, prev, foot);
+        card.addEventListener('click', () => { closeFolderView(); openSavedNote(note.id); });
+        card.addEventListener('contextmenu', e => {
+          e.preventDefault();
+          openCtxMenu(card, buildNoteMenuItems(note, () => beginInlineRename(nt, note.title || 'Untitled document', next => renameNoteById(note.id, next))), e);
+        });
+        fg.append(card);
+      });
+      inner.append(fg);
+    }
+
+    fv.replaceChildren(inner);
+    renderNoteList();
+    if (window.innerWidth <= 1024) setRailOpen(false);
+  }
+
+  function buildNoteMenuItems(note, onRename) {
+    return [
+      { label: 'Rename', hint: 'F2', onClick: onRename },
+      { label: 'Duplicate', hint: 'Name (copy)', onClick: () => duplicateNote(note) },
+      { label: 'Move to…', hint: '▸', submenu: () => [
+        { head: 'Move file to' },
+        ...store.persistence.folders
+          .sort((a, b) => getFolderPath(a.id).localeCompare(getFolderPath(b.id)))
+          .map(f => ({
+            label: getFolderPath(f.id),
+            disabled: note.folderId === f.id,
+            onClick: () => moveNoteToFolder(note.id, f.id)
+          })),
+        { label: 'No folder', disabled: !note.folderId, onClick: () => moveNoteToFolder(note.id, null) },
+        { sep: true },
+        { label: '+ New folder', onClick: async () => {
+          const created = await promptCreateFolder(null);
+          if (created) await moveNoteToFolder(note.id, created.id);
+        }}
+      ]},
+      { sep: true },
+      { label: 'Delete', danger: true, onClick: () => deleteSavedNote(note.id) }
+    ];
+  }
+
+  function buildFolderMenuItems(folder, onRename, curDepth) {
+    return [
+      { label: 'New note here', onClick: async () => { closeFolderView(); await startNewNote(folder.id); } },
+      { label: 'New subfolder', hint: curDepth >= CONFIG.maxFolderDepth ? 'L3 max' : '', disabled: curDepth >= CONFIG.maxFolderDepth, onClick: () => promptCreateFolder(folder.id) },
+      { sep: true },
+      { label: 'Rename', hint: 'F2', onClick: onRename },
+      { label: 'Duplicate', hint: 'with notes', onClick: () => duplicateFolderById(folder.id) },
+      { label: 'Move to…', hint: '▸', submenu: () => [
+        { head: 'Move folder to' },
+        ...store.persistence.folders
+          .filter(t => t.id !== folder.id && canMoveFolder(folder.id, t.id))
+          .sort((a, b) => getFolderPath(a.id).localeCompare(getFolderPath(b.id)))
+          .map(t => ({
+            label: getFolderPath(t.id),
+            onClick: () => moveFolder(folder.id, t.id)
+          })),
+        { label: 'Top level', disabled: !folder.parentId, onClick: () => moveFolder(folder.id, null) },
+        { sep: true },
+        { label: '+ New folder', onClick: async () => {
+          const created = await promptCreateFolder(null);
+          if (created && canMoveFolder(folder.id, created.id)) await moveFolder(folder.id, created.id);
+        }}
+      ]},
+      { sep: true },
+      { label: 'Delete', danger: true, onClick: () => deleteFolderById(folder.id) }
+    ];
+  }
+
   function renderNoteList() {
     const q = store.persistence.searchQuery.trim().toLowerCase();
-    dom.noteCount.textContent = String(store.persistence.notes.length);
-    if (store.ui.railTab === 'recent') renderRecentList();
-    if (dom.railSearchWrap) dom.railSearchWrap.hidden = store.ui.railTab === 'bin';
+    if (dom.noteCount) dom.noteCount.textContent = String(store.persistence.notes.length);
+    if (dom.binCount) dom.binCount.textContent = String(store.persistence.trash.length);
     dom.noteList.innerHTML = '';
 
     const matchNote = n => !q || (n.title || '').toLowerCase().includes(q) || (n.source || '').toLowerCase().includes(q) || getFolderPath(n.folderId).toLowerCase().includes(q);
@@ -2941,9 +3247,7 @@ ${clone.outerHTML}
         e.preventDefault();
         row.classList.add('is-drop-target');
       });
-      row.addEventListener('dragleave', () => {
-        row.classList.remove('is-drop-target', 'is-drop-invalid');
-      });
+      row.addEventListener('dragleave', () => row.classList.remove('is-drop-target', 'is-drop-invalid'));
       row.addEventListener('drop', async e => {
         row.classList.remove('is-drop-target', 'is-drop-invalid');
         const noteId = e.dataTransfer?.getData('application/x-plainform-note');
@@ -2964,18 +3268,14 @@ ${clone.outerHTML}
 
     const appendNoteRow = (note, depth) => {
       const row = document.createElement('div');
-      row.className = `tree-row note-item${note.id === store.persistence.currentNoteId ? ' active' : ''}`;
+      row.className = `tree-row note-item${note.id === store.persistence.currentNoteId && !store.persistence.activeFolderId ? ' active' : ''}`;
       row.style.setProperty('--depth', String(depth));
       row.draggable = true;
-      row.setAttribute('role', 'treeitem');
       row.dataset.noteId = note.id;
       row.addEventListener('dragstart', e => {
         e.dataTransfer.setData('application/x-plainform-note', note.id);
         e.dataTransfer.effectAllowed = 'move';
       });
-
-      const sp = document.createElement('span');
-      sp.className = 'tree-chev-spacer';
 
       const openBtn = document.createElement('button');
       openBtn.type = 'button';
@@ -2984,18 +3284,22 @@ ${clone.outerHTML}
       const title = document.createElement('span');
       title.className = 'tree-label note-title';
       title.textContent = note.title || 'Untitled document';
-      title.title = 'Double-click or press F2 to rename';
-      title.addEventListener('dblclick', e => {
-        e.stopPropagation();
-        beginInlineRename(title, note.title || 'Untitled document', next => renameNoteById(note.id, next));
-      });
+      title.title = `${title.textContent} (double-click or F2 to rename)`;
       openBtn.append(title);
-      openBtn.addEventListener('click', () => openSavedNote(note.id));
+
+      let clickTimer = null;
+      const startRename = () => beginInlineRename(title, note.title || 'Untitled document', next => renameNoteById(note.id, next));
+      openBtn.addEventListener('click', () => {
+        clearTimeout(clickTimer);
+        clickTimer = setTimeout(() => { closeFolderView(); openSavedNote(note.id); }, 210);
+      });
+      title.addEventListener('dblclick', e => {
+        e.preventDefault(); e.stopPropagation();
+        clearTimeout(clickTimer);
+        startRename();
+      });
       openBtn.addEventListener('keydown', e => {
-        if (e.key === 'F2') {
-          e.preventDefault();
-          beginInlineRename(title, note.title || 'Untitled document', next => renameNoteById(note.id, next));
-        }
+        if (e.key === 'F2') { e.preventDefault(); startRename(); }
       });
 
       const moreBtn = document.createElement('button');
@@ -3005,95 +3309,56 @@ ${clone.outerHTML}
       moreBtn.setAttribute('aria-label', `Actions for ${title.textContent}`);
       moreBtn.addEventListener('click', e => {
         e.stopPropagation();
-        openCtxMenu(moreBtn, [
-          { label: 'Rename', hint: 'F2', onClick: () => beginInlineRename(title, note.title || 'Untitled document', next => renameNoteById(note.id, next)) },
-          { label: 'Move to…', hint: '▸', submenu: () => [
-            { head: 'Move note to' },
-            { label: 'Unfiled', disabled: !note.folderId, onClick: () => moveNoteToFolder(note.id, null) },
-            ...store.persistence.folders
-              .sort((a, b) => getFolderPath(a.id).localeCompare(getFolderPath(b.id)))
-              .map(f => ({
-                label: getFolderPath(f.id),
-                disabled: note.folderId === f.id,
-                onClick: () => moveNoteToFolder(note.id, f.id)
-              }))
-          ]},
-          { label: 'Duplicate', onClick: () => duplicateNote(note) },
-          { sep: true },
-          { label: 'Delete', danger: true, onClick: () => deleteSavedNote(note.id) }
-        ]);
+        openCtxMenu(moreBtn, buildNoteMenuItems(note, startRename));
+      });
+      row.addEventListener('contextmenu', e => {
+        e.preventDefault();
+        openCtxMenu(moreBtn, buildNoteMenuItems(note, startRename), e);
       });
 
-      row.append(sp, openBtn, moreBtn);
+      row.append(openBtn, moreBtn);
       dom.noteList.append(row);
     };
 
-    // Root sections: All notes & Unfiled
-    const allRow = document.createElement('div');
-    allRow.className = `tree-row${store.persistence.activeFolderId === null ? ' active' : ''}`;
-    allRow.style.setProperty('--depth', '0');
-    const allBtn = document.createElement('button');
-    allBtn.type = 'button'; allBtn.className = 'tree-label-btn';
-    allBtn.innerHTML = `${SVG_ALL}<span class="tree-label">All notes</span>`;
-    allBtn.addEventListener('click', () => { store.persistence.activeFolderId = null; renderNoteList(); });
-    const allCnt = document.createElement('span'); allCnt.className = 'tree-count'; allCnt.textContent = String(store.persistence.notes.length);
-    allRow.append(allBtn, allCnt);
-    dom.noteList.append(allRow);
-
-    const unfiledNotes = filteredNotes.filter(n => !n.folderId);
-    const unfiledTotal = store.persistence.notes.filter(n => !n.folderId).length;
-    const unfiledRow = document.createElement('div');
-    unfiledRow.className = `tree-row${store.persistence.activeFolderId === '__unfiled__' ? ' active' : ''}`;
-    unfiledRow.style.setProperty('--depth', '0');
-    const unBtn = document.createElement('button');
-    unBtn.type = 'button'; unBtn.className = 'tree-label-btn';
-    unBtn.innerHTML = `${SVG_INBOX}<span class="tree-label">Unfiled</span>`;
-    unBtn.addEventListener('click', () => { store.persistence.activeFolderId = '__unfiled__'; renderNoteList(); });
-    const unCnt = document.createElement('span'); unCnt.className = 'tree-count'; unCnt.textContent = String(unfiledTotal);
-    unfiledRow.append(unBtn, unCnt);
-    makeDropHandlers(unfiledRow, {
-      onDropNote: noteId => moveNoteToFolder(noteId, null),
-      onDropFolder: folderId => moveFolder(folderId, null),
-      canAcceptFolder: folderId => canMoveFolder(folderId, null)
+    // 1. Collapsible FOLDERS section with "+ New folder"
+    const fHead = document.createElement('div');
+    fHead.className = 'cgpt-sec-head';
+    const fToggle = document.createElement('button');
+    fToggle.type = 'button';
+    fToggle.className = 'cgpt-sec-toggle';
+    fToggle.setAttribute('aria-expanded', String(store.persistence.foldersSectionOpen));
+    fToggle.innerHTML = `${store.persistence.foldersSectionOpen ? SVG_CHEV_DOWN : SVG_CHEV_RIGHT}<span>Folders</span>`;
+    fToggle.addEventListener('click', () => {
+      store.persistence.foldersSectionOpen = !store.persistence.foldersSectionOpen;
+      savePrefs();
+      renderNoteList();
     });
-    dom.noteList.append(unfiledRow);
+    const fAdd = document.createElement('button');
+    fAdd.type = 'button';
+    fAdd.className = 'cgpt-sec-add';
+    fAdd.id = 'sidebar-new-folder-btn';
+    fAdd.textContent = '+ New folder';
+    fAdd.addEventListener('click', () => promptCreateFolder(null));
+    fHead.append(fToggle, fAdd);
+    dom.noteList.append(fHead);
 
-    const sep = document.createElement('div'); sep.className = 'tree-sep';
-    dom.noteList.append(sep);
-
-    // If Unfiled selected, list only Unfiled notes directly
-    if (store.persistence.activeFolderId === '__unfiled__') {
-      if (!unfiledNotes.length) {
-        const empty = document.createElement('div');
-        empty.className = 'note-empty';
-        empty.textContent = q ? 'No matching notes in Unfiled.' : 'No unfiled notes.';
-        dom.noteList.append(empty);
-      } else {
-        unfiledNotes.forEach(n => appendNoteRow(n, 0));
-      }
-      return;
-    }
-
-    // Recursive Folder Tree (max 3 levels)
     const appendFolderBranch = (parentId, depth) => {
       const children = store.persistence.folders
         .filter(f => (f.parentId || null) === parentId)
         .sort((a, b) => a.name.localeCompare(b.name));
 
       children.forEach(folder => {
-        const folderNotes = filteredNotes.filter(n => n.folderId === folder.id);
-        const childFolders = store.persistence.folders.filter(f => f.parentId === folder.id);
-        const folderMatches = q && folder.name.toLowerCase().includes(q);
-        const hasMatchDescendant = q && (folderMatches || folderNotes.length > 0 || countNotesInFolderRecursive(folder.id) > 0 && filteredNotes.some(n => n.folderId && isSameOrDescendant(n.folderId, folder.id)));
-        if (q && !hasMatchDescendant && !folderMatches) return;
+        const hasMatch = !q || folder.name.toLowerCase().includes(q) ||
+          filteredNotes.some(n => n.folderId && isSameOrDescendant(n.folderId, folder.id));
+        if (!hasMatch) return;
 
+        const childFolders = store.persistence.folders.filter(f => (f.parentId || null) === folder.id);
         const isOpen = q ? true : store.persistence.openFolderIds.has(folder.id);
+        const isActive = store.persistence.activeFolderId === folder.id;
         const row = document.createElement('div');
-        row.className = `tree-row${store.persistence.activeFolderId === folder.id ? ' active' : ''}`;
+        row.className = `tree-row${isActive ? ' active' : ''}`;
         row.style.setProperty('--depth', String(depth));
         row.draggable = true;
-        row.setAttribute('role', 'treeitem');
-        row.setAttribute('aria-expanded', String(isOpen));
         row.dataset.folderId = folder.id;
         row.addEventListener('dragstart', e => {
           e.dataTransfer.setData('application/x-plainform-folder', folder.id);
@@ -3103,65 +3368,56 @@ ${clone.outerHTML}
         const chev = document.createElement('button');
         chev.type = 'button';
         chev.className = 'tree-chev';
-        chev.setAttribute('aria-label', isOpen ? `Collapse ${folder.name}` : `Expand ${folder.name}`);
-        chev.innerHTML = isOpen ? SVG_CHEV_DOWN : SVG_CHEV_RIGHT;
-        chev.addEventListener('click', e => { e.stopPropagation(); toggleFolderOpen(folder.id); });
+        if (childFolders.length) {
+          chev.setAttribute('aria-label', isOpen ? `Collapse ${folder.name}` : `Expand ${folder.name}`);
+          chev.innerHTML = isOpen ? SVG_CHEV_DOWN : SVG_CHEV_RIGHT;
+          chev.addEventListener('click', e => { e.stopPropagation(); toggleFolderOpen(folder.id); });
+        } else {
+          chev.style.visibility = 'hidden';
+        }
 
         const fBtn = document.createElement('button');
         fBtn.type = 'button';
         fBtn.className = 'tree-label-btn';
-        fBtn.innerHTML = isOpen ? SVG_FOLDER_OPEN : SVG_FOLDER_CLOSED;
+        fBtn.innerHTML = isActive || isOpen ? SVG_FOLDER_OPEN : SVG_FOLDER_CLOSED;
         const fname = document.createElement('span');
         fname.className = 'tree-label';
         fname.textContent = folder.name;
-        fname.title = 'Double-click or press F2 to rename';
-        fname.addEventListener('dblclick', e => {
-          e.stopPropagation();
-          beginInlineRename(fname, folder.name, next => renameFolderById(folder.id, next));
-        });
+        fname.title = `${folder.name} (double-click or F2 to rename)`;
         fBtn.append(fname);
+
+        let fClickTimer = null;
+        const startFolderRename = () => beginInlineRename(fname, folder.name, next => renameFolderById(folder.id, next));
         fBtn.addEventListener('click', () => {
-          store.persistence.activeFolderId = folder.id;
-          toggleFolderOpen(folder.id);
+          clearTimeout(fClickTimer);
+          fClickTimer = setTimeout(() => openFolderView(folder.id), 210);
+        });
+        fname.addEventListener('dblclick', e => {
+          e.preventDefault(); e.stopPropagation();
+          clearTimeout(fClickTimer);
+          startFolderRename();
         });
         fBtn.addEventListener('keydown', e => {
-          if (e.key === 'F2') {
-            e.preventDefault();
-            beginInlineRename(fname, folder.name, next => renameFolderById(folder.id, next));
-          }
+          if (e.key === 'F2') { e.preventDefault(); startFolderRename(); }
         });
 
         const cnt = document.createElement('span');
         cnt.className = 'tree-count';
         cnt.textContent = String(countNotesInFolderRecursive(folder.id));
 
+        const curDepth = depth + 1;
         const moreBtn = document.createElement('button');
         moreBtn.type = 'button';
         moreBtn.className = 'tree-more-btn';
         moreBtn.innerHTML = SVG_MORE;
         moreBtn.setAttribute('aria-label', `Actions for folder ${folder.name}`);
-        const curDepth = depth + 1;
         moreBtn.addEventListener('click', e => {
           e.stopPropagation();
-          openCtxMenu(moreBtn, [
-            { label: 'New note here', onClick: () => { store.persistence.activeFolderId = folder.id; startNewNote(); } },
-            { label: 'New subfolder', hint: curDepth >= CONFIG.maxFolderDepth ? 'L3 max' : '', disabled: curDepth >= CONFIG.maxFolderDepth, onClick: () => promptCreateFolder(folder.id) },
-            { sep: true },
-            { label: 'Rename', hint: 'F2', onClick: () => beginInlineRename(fname, folder.name, next => renameFolderById(folder.id, next)) },
-            { label: 'Move to…', hint: '▸', submenu: () => [
-              { head: 'Move folder to' },
-              { label: 'Top level (root)', disabled: !folder.parentId, onClick: () => moveFolder(folder.id, null) },
-              ...store.persistence.folders
-                .filter(t => t.id !== folder.id && canMoveFolder(folder.id, t.id))
-                .sort((a, b) => getFolderPath(a.id).localeCompare(getFolderPath(b.id)))
-                .map(t => ({
-                  label: getFolderPath(t.id),
-                  onClick: () => moveFolder(folder.id, t.id)
-                }))
-            ]},
-            { sep: true },
-            { label: 'Delete folder', danger: true, onClick: () => deleteFolderById(folder.id) }
-          ]);
+          openCtxMenu(moreBtn, buildFolderMenuItems(folder, startFolderRename, curDepth));
+        });
+        row.addEventListener('contextmenu', e => {
+          e.preventDefault();
+          openCtxMenu(moreBtn, buildFolderMenuItems(folder, startFolderRename, curDepth), e);
         });
 
         makeDropHandlers(row, {
@@ -3170,44 +3426,52 @@ ${clone.outerHTML}
           canAcceptFolder: dragId => canMoveFolder(dragId, folder.id)
         });
 
-        row.append(chev, fBtn);
-        if (curDepth === CONFIG.maxFolderDepth) {
-          const dt = document.createElement('span');
-          dt.className = 'tree-depth-tag';
-          dt.textContent = 'L3';
-          row.append(dt);
-        }
-        row.append(cnt, moreBtn);
+        row.append(chev, fBtn, cnt, moreBtn);
         dom.noteList.append(row);
 
-        if (isOpen) {
+        if (isOpen && childFolders.length) {
           appendFolderBranch(folder.id, depth + 1);
-          folderNotes.forEach(n => appendNoteRow(n, depth + 1));
-          if (!childFolders.length && !folderNotes.length && !q) {
-            const emptyHint = document.createElement('div');
-            emptyHint.className = 'note-empty';
-            emptyHint.style.padding = `6px 8px 6px ${28 + (depth + 1) * 14}px`;
-            emptyHint.textContent = 'Empty folder';
-            dom.noteList.append(emptyHint);
-          }
         }
       });
     };
 
-    appendFolderBranch(null, 0);
-
-    // Show unfiled notes beneath the folder tree in All notes mode
-    if (unfiledNotes.length) {
-      if (store.persistence.folders.length) {
-        const s2 = document.createElement('div'); s2.className = 'tree-sep';
-        dom.noteList.append(s2);
+    if (store.persistence.foldersSectionOpen || q) {
+      if (!store.persistence.folders.length) {
+        const emp = document.createElement('div');
+        emp.className = 'cgpt-empty-sec';
+        emp.textContent = 'No folders yet.';
+        dom.noteList.append(emp);
+      } else {
+        appendFolderBranch(null, 0);
       }
+    }
+
+    // 2. FILES section — ONLY notes NOT in any folder, newest first
+    const gap = document.createElement('div'); gap.className = 'cgpt-sec-gap';
+    dom.noteList.append(gap);
+
+    const nHead = document.createElement('div');
+    nHead.className = 'cgpt-sec-head';
+    const nLbl = document.createElement('span');
+    nLbl.className = 'cgpt-sec-toggle';
+    nLbl.style.cursor = 'default';
+    nLbl.textContent = 'Files';
+    nHead.append(nLbl);
+    makeDropHandlers(nHead, {
+      onDropNote: noteId => moveNoteToFolder(noteId, null),
+      onDropFolder: folderId => moveFolder(folderId, null),
+      canAcceptFolder: folderId => canMoveFolder(folderId, null)
+    });
+    dom.noteList.append(nHead);
+
+    const unfiledNotes = filteredNotes.filter(n => !n.folderId);
+    if (!unfiledNotes.length) {
+      const emp = document.createElement('div');
+      emp.className = 'cgpt-empty-sec';
+      emp.textContent = q ? 'No matching files.' : 'Notes outside folders appear here.';
+      dom.noteList.append(emp);
+    } else {
       unfiledNotes.forEach(n => appendNoteRow(n, 0));
-    } else if (!store.persistence.folders.length && !filteredNotes.length) {
-      const empty = document.createElement('div');
-      empty.className = 'note-empty';
-      empty.textContent = q ? 'No matching files or folders.' : 'No saved notes yet. Paste notes and click Save.';
-      dom.noteList.append(empty);
     }
   }
 
@@ -3225,7 +3489,7 @@ ${clone.outerHTML}
       id,
       title,
       titleLocked: store.editor.titleLocked,
-      folderId: existing ? (existing.folderId || null) : (store.persistence.activeFolderId && store.persistence.activeFolderId !== '__unfiled__' ? store.persistence.activeFolderId : null),
+      folderId: existing ? (existing.folderId || null) : (store.editor.pendingFolderId || null),
       source: src,
       createdAt: existing?.createdAt || now,
       updatedAt: now,
@@ -3256,6 +3520,7 @@ ${clone.outerHTML}
 
     store.persistence.notes = [note, ...prevNotes.filter(n => n.id !== id)];
     store.persistence.currentNoteId = id;
+    store.editor.pendingFolderId = null;
     if (!silent) {
       store.editor.title = title;
       dom.docName.value = title;
@@ -3474,27 +3739,16 @@ ${clone.outerHTML}
   }
 
   function setRailTab(tab) {
-    store.ui.railTab = tab === 'bin' ? 'bin' : tab === 'recent' ? 'recent' : 'notes';
+    store.ui.railTab = tab === 'bin' ? 'bin' : 'notes';
     const isBin = store.ui.railTab === 'bin';
-    const isRecent = store.ui.railTab === 'recent';
-    document.querySelectorAll('[data-rail-tab]').forEach(btn => {
-      const on = btn.dataset.railTab === store.ui.railTab;
-      btn.setAttribute('aria-selected', String(on));
-      btn.setAttribute('aria-pressed', String(on));
-    });
-    dom.noteList.hidden = isBin || isRecent;
-    if ($('recent-list')) $('recent-list').hidden = !isRecent;
+    dom.noteList.hidden = isBin;
     dom.binList.hidden = !isBin;
-    $('rail-notes-actions').hidden = isBin || isRecent;
-    $('rail-notes-foot').hidden = isBin;
-    $('rail-bin-foot').hidden = !isBin;
-    $('empty-bin-btn').disabled = store.persistence.trash.length === 0;
-    dom.railSearchWrap.hidden = isBin;
-    if (dom.noteSearch) {
-      dom.noteSearch.placeholder = isRecent ? 'Search recent files…' : 'Search files & folders…';
-    }
+    if ($('rail-notes-actions')) $('rail-notes-actions').hidden = isBin;
+    if ($('rail-bin-foot')) $('rail-bin-foot').hidden = !isBin;
+    if ($('rail-bin-btn')) $('rail-bin-btn').setAttribute('aria-pressed', String(isBin));
+    if ($('empty-bin-btn')) $('empty-bin-btn').disabled = store.persistence.trash.length === 0;
+    if ($('rail-heading')) $('rail-heading').textContent = isBin ? 'Recovery bin' : 'Library';
     if (isBin) renderBinList();
-    else if (isRecent) renderRecentList();
     else renderNoteList();
   }
 
@@ -3846,7 +4100,7 @@ ${clone.outerHTML}
     openDialog('workspace-launcher');
   }
 
-  async function startNewNote() {
+  async function startNewNote(targetFolderId = undefined) {
     if (store.persistence.dirty && hasNoteContent()) {
       const choice = await confirmAction({
         title: 'Start a new note?',
@@ -3864,6 +4118,16 @@ ${clone.outerHTML}
       }
     }
     clearTimeout(draftTimer);
+    if (targetFolderId !== undefined && typeof targetFolderId === 'string') {
+      store.editor.pendingFolderId = targetFolderId;
+    } else if (targetFolderId === null) {
+      store.editor.pendingFolderId = null;
+    } else {
+      store.editor.pendingFolderId = null;
+    }
+    if ($('folder-view')) $('folder-view').hidden = true;
+    if ($('split-container')) $('split-container').hidden = false;
+    store.persistence.activeFolderId = null;
     store.persistence.currentNoteId = null;
     store.editor.title = '';
     store.editor.titleLocked = false;
@@ -4202,20 +4466,31 @@ ${clone.outerHTML}
       btn.addEventListener('click', () => setRailTab(btn.dataset.railTab)));
     $('empty-bin-btn').addEventListener('click', emptyBin);
     $('save-btn').addEventListener('click', saveCurrentNote);
-    $('new-btn').addEventListener('click', startNewNote);
+    $('new-btn').addEventListener('click', () => startNewNote());
 
     // Always-visible workspace header Save / New / Delete / Recent buttons
     $('ws-save-btn').addEventListener('click', () => saveCurrentNote({ silent: false }));
-    $('ws-new-btn').addEventListener('click', startNewNote);
+    $('ws-new-btn').addEventListener('click', () => startNewNote());
     $('ws-delete-btn').addEventListener('click', deleteCurrentNote);
-    $('ws-recent-btn').addEventListener('click', () => {
-      if (store.ui.railOpen && store.ui.railTab === 'recent') {
-        setRailOpen(false);
-        return;
-      }
-      setRailTab('recent');
-      setRailOpen(true);
-      setTimeout(() => dom.noteSearch?.focus(), 60);
+    $('rail-bin-btn')?.addEventListener('click', () => {
+      setRailTab(store.ui.railTab === 'bin' ? 'notes' : 'bin');
+    });
+    $('ws-recent-btn').addEventListener('click', openWorkspaceLauncher);
+    $('editor-more-btn')?.addEventListener('click', e => {
+      e.stopPropagation();
+      const pop = $('editor-more-popover');
+      const willOpen = pop.hidden;
+      closeAllPopovers();
+      pop.hidden = !willOpen;
+      $('editor-more-btn').setAttribute('aria-expanded', String(willOpen));
+    });
+    $('export-menu-btn')?.addEventListener('click', e => {
+      e.stopPropagation();
+      const pop = $('export-popover');
+      const willOpen = pop.hidden;
+      closeAllPopovers();
+      pop.hidden = !willOpen;
+      $('export-menu-btn').setAttribute('aria-expanded', String(willOpen));
     });
 
     // Workspace Launch Hub actions
@@ -4554,8 +4829,8 @@ ${clone.outerHTML}
       btn.addEventListener('click', () => setViewMode(btn.dataset.viewMode)));
 
     // Output actions
-    dom.pdfBtn.addEventListener('click', exportPDF);
-    dom.imgMenuBtn.addEventListener('click', e => {
+    dom.pdfBtn?.addEventListener('click', () => { closeAllPopovers(); exportPDF(); });
+    dom.imgMenuBtn?.addEventListener('click', e => {
       e.stopPropagation();
       const willOpen = dom.imgPopover.hidden;
       closeAllPopovers();
@@ -4623,7 +4898,7 @@ ${clone.outerHTML}
       } else if (mod && e.key.toLowerCase() === 'b') {
         e.preventDefault();
         setRailOpen(!store.ui.railOpen);
-      } else if (mod && e.key.toLowerCase() === 'n' && !e.shiftKey) {
+      } else if (e.altKey && !mod && e.key.toLowerCase() === 'n') {
         e.preventDefault();
         startNewNote();
       } else if (e.key === '?' && !inEditable && !mod) {

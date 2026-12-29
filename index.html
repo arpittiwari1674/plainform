@@ -141,7 +141,7 @@
           <span class="save-dot" aria-hidden="true"></span>
           <span id="ws-save-label">Saved</span>
         </button>
-        <button class="btn btn-sm" id="ws-new-btn" type="button" title="Start a new note (Ctrl+N)">
+        <button class="btn btn-sm" id="ws-new-btn" type="button" title="Start a new note (Alt+N)">
           <svg class="ico ico-sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
           <span class="hide-sm">New note</span>
         </button>
@@ -150,11 +150,10 @@
           <span class="hide-sm">Delete</span>
         </button>
         <span class="head-divider hide-sm" aria-hidden="true"></span>
-        <button class="btn btn-ghost btn-sm hide-md" id="ws-recent-btn" type="button" title="Open recent work">
+        <button class="btn btn-ghost btn-sm hide-md" id="ws-recent-btn" type="button" title="Open recent notes">
           <svg class="ico ico-sm" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
           <span>Recent</span>
         </button>
-        <span class="engine-pill hide-md" id="pdf-engine-pill" title="Active PDF export engine">Client PDF</span>
         <button class="btn btn-ghost btn-sm hide-sm" id="shortcuts-btn" type="button" title="Keyboard shortcuts (?)">
           <svg class="ico ico-sm" viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="5" width="20" height="14" rx="2"/><path d="M6 9h.01M10 9h.01M14 9h.01M18 9h.01M8 13h8M6 13h.01M18 13h.01"/></svg>
           <span class="hide-md">Shortcuts</span>
@@ -164,8 +163,8 @@
     </header>
 
     <div id="ws-body" data-mobile-view="both">
-      <!-- Collapsible Saved Notes & Recovery Bin Rail -->
-      <aside id="notes-rail" aria-label="Saved notes and recovery bin" aria-hidden="true">
+      <!-- ChatGPT-style Sidebar: New note, Search, FOLDERS, FILES (unfiled), Bin at bottom -->
+      <aside id="notes-rail" aria-label="Notes and folders" aria-hidden="true">
         <div class="rail-inner">
           <div class="rail-head">
             <span class="mono-label" id="rail-heading">Library</span>
@@ -174,59 +173,47 @@
             </button>
           </div>
 
-          <div class="rail-tabs-wrap">
-            <div class="seg rail-tabs" role="tablist" aria-label="Library view">
-              <button type="button" role="tab" id="rail-tab-notes" data-rail-tab="notes" aria-selected="true" aria-pressed="true">
-                Files (<span id="note-count">0</span>)
-              </button>
-              <button type="button" role="tab" id="rail-tab-recent" data-rail-tab="recent" aria-selected="false" aria-pressed="false">
-                Recent
-              </button>
-              <button type="button" role="tab" id="rail-tab-bin" data-rail-tab="bin" aria-selected="false" aria-pressed="false">
-                Bin (<span id="bin-count">0</span>)
-              </button>
+          <div class="rail-top-controls" id="rail-notes-actions">
+            <button class="rail-new-btn" id="new-btn" type="button" title="New note (Alt+N)">
+              <svg class="ico ico-sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+              <span>New note</span>
+            </button>
+            <div class="rail-search" id="rail-search-wrap">
+              <input type="search" id="note-search" placeholder="Search notes &amp; folders…" aria-label="Search notes and folders">
             </div>
           </div>
 
-          <div class="rail-actions" id="rail-notes-actions">
-            <button class="btn btn-accent btn-sm" id="save-btn" type="button" title="Save current note (Ctrl+S)">
-              <svg class="ico ico-sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><path d="M17 21v-8H7v8M7 3v5h8"/></svg>
-              <span>Save</span>
-            </button>
-            <button class="btn btn-sm" id="new-folder-btn" type="button" title="Create folder" aria-label="Create folder">
-              <svg class="ico ico-sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/><path d="M12 10v6M9 13h6"/></svg>
-              <span>Folder</span>
-            </button>
-            <button class="btn btn-sm btn-icon" id="new-btn" type="button" title="New note (Ctrl+N)" aria-label="New note">
-              <svg class="ico ico-sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
-            </button>
-          </div>
-
-          <div class="rail-search" id="rail-search-wrap">
-            <input type="search" id="note-search" placeholder="Search files &amp; folders…" aria-label="Search files and folders">
-          </div>
-
-          <div id="note-list" class="explorer-tree" role="tree" aria-label="File explorer"></div>
-          <div id="recent-list" class="recent-cards" aria-label="Recent files" hidden></div>
+          <div id="note-list" class="cgpt-sidebar-list" aria-label="Folders and files"></div>
           <ul id="bin-list" aria-label="Recovery bin list" hidden></ul>
 
-          <div class="rail-foot">
-            <div id="rail-notes-foot" class="rail-foot-grid">
-              <button class="btn btn-xs" id="export-all-btn" type="button" title="Download all saved notes as plain text">Export .txt</button>
-              <button class="btn btn-xs" id="backup-json-btn" type="button" title="Download JSON backup of notes, folders and images">Backup</button>
-              <label class="btn btn-xs" style="cursor:pointer" title="Restore backup as copies (never overwrites)">
+          <div class="rail-bottom">
+            <button class="rail-bin-btn" id="rail-bin-btn" type="button" aria-pressed="false">
+              <svg class="ico ico-sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14"/></svg>
+              <span class="rail-bin-label">Bin</span>
+              <span class="rail-bin-badge" id="bin-count">0</span>
+            </button>
+            <div id="rail-bin-foot" hidden style="padding:6px 0 4px">
+              <button class="btn btn-xs btn-danger" id="empty-bin-btn" type="button" style="width:100%">Empty recovery bin</button>
+            </div>
+            <div class="rail-foot-mini" id="rail-notes-foot">
+              <button class="btn btn-xs btn-ghost" id="backup-json-btn" type="button" title="Download JSON backup of notes, folders and images">Backup</button>
+              <label class="btn btn-xs btn-ghost" style="cursor:pointer" title="Restore backup as copies (never overwrites)">
                 <span>Restore</span>
                 <input id="restore-json-input" type="file" accept="application/json,.json" hidden>
               </label>
-            </div>
-            <div id="rail-bin-foot" hidden>
-              <button class="btn btn-xs btn-danger" id="empty-bin-btn" type="button" style="width:100%">Empty recovery bin</button>
+              <button class="btn btn-xs btn-ghost" id="export-all-btn" type="button" title="Download all saved notes as plain text">.txt</button>
             </div>
             <p class="rail-storage" id="storage-info">Stored in browser (clearing site data removes notes).</p>
           </div>
+          <span id="note-count" hidden>0</span>
+          <button id="save-btn" type="button" hidden></button>
+          <button id="new-folder-btn" type="button" hidden></button>
         </div>
       </aside>
       <div id="rail-backdrop" aria-hidden="true"></div>
+
+      <!-- Dedicated Folder View (opens in main area when clicking a folder) -->
+      <section id="folder-view" aria-label="Folder contents" hidden></section>
 
       <!-- Main Split Workspace (40% Editor / 60% Document) -->
       <div id="split-container">
@@ -240,17 +227,24 @@
               <button class="btn btn-xs btn-icon" id="redo-btn" type="button" title="Redo (Ctrl+Y / Ctrl+Shift+Z)" aria-label="Redo" disabled>
                 <svg class="ico ico-sm" viewBox="0 0 24 24" aria-hidden="true"><path d="m15 14 5-5-5-5"/><path d="M20 9H10a6 6 0 0 0 0 12h3"/></svg>
               </button>
-              <button class="btn btn-xs" id="select-all-btn" type="button" title="Select all text in editor (Ctrl+A)">All</button>
-              <span class="tb-sep" aria-hidden="true"></span>
               <label class="btn btn-xs" style="cursor:pointer" title="Insert image or graph at cursor">
                 <svg class="ico ico-sm" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-5-5L5 21"/></svg>
                 <span class="hide-sm">Image</span>
                 <input id="file-input" type="file" accept="image/png,image/jpeg,image/webp,image/gif,image/svg+xml" multiple hidden>
               </label>
-              <button class="btn btn-xs" id="clean-btn" type="button" title="Clean ChatGPT escapes, entities and citation markers (undoable)">Clean</button>
-              <button class="btn btn-xs btn-ghost" id="sample-btn" type="button" title="Load sample document">Sample</button>
-              <button class="btn btn-xs btn-ghost btn-danger" id="clear-btn" type="button" title="Clear editor (undoable)">Clear</button>
-              <button class="btn btn-xs btn-ghost" id="reset-btn" type="button" title="Reset editor back to last saved note or original state">Reset</button>
+              <button class="btn btn-xs" id="clean-btn" type="button" title="Clean ChatGPT escapes and citation markers (undoable)">Clean</button>
+              <div class="menu-wrap">
+                <button class="btn btn-xs btn-icon" id="editor-more-btn" type="button" aria-expanded="false" aria-controls="editor-more-popover" aria-label="More editor actions" title="More editor actions">
+                  <svg class="ico ico-sm" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="1.2" fill="currentColor"/><circle cx="19" cy="12" r="1.2" fill="currentColor"/><circle cx="5" cy="12" r="1.2" fill="currentColor"/></svg>
+                </button>
+                <div class="popover" id="editor-more-popover" hidden>
+                  <button class="popover-item" type="button" id="select-all-btn"><span>Select all</span><small>Ctrl+A</small></button>
+                  <button class="popover-item" type="button" id="sample-btn"><span>Try a sample</span></button>
+                  <button class="popover-item" type="button" id="reset-btn"><span>Reset to saved</span></button>
+                  <div class="popover-sep"></div>
+                  <button class="popover-item is-danger" type="button" id="clear-btn"><span>Clear editor</span></button>
+                </div>
+              </div>
             </div>
           </div>
 
@@ -289,8 +283,7 @@
 
         <section id="preview-pane" aria-label="Document preview">
           <div class="doc-toolbar" role="toolbar" aria-label="Document appearance and export">
-            <div class="tb-group">
-              <span class="mono-label hide-lg" style="margin-right:2px">02 / Document</span>
+            <div class="tb-scroll">
               <select class="select" id="theme-select" aria-label="Document theme" title="Paper theme (workspace remains dark)">
                 <option value="classic">Classic</option>
                 <option value="dark-classic">Dark Classic</option>
@@ -313,9 +306,7 @@
                 </div>
                 <button type="button" id="fs-inc" aria-label="Increase font size" title="Increase font size">A+</button>
               </div>
-            </div>
 
-            <div class="tb-group">
               <select class="select" id="page-size" aria-label="Page size" title="Paper dimensions">
                 <option value="A3">A3</option>
                 <option value="A4" selected>A4</option>
@@ -329,45 +320,27 @@
                 <button type="button" data-orient="landscape" aria-pressed="false" title="Landscape">Land</button>
               </div>
 
-              <span class="tb-sep" aria-hidden="true"></span>
-
-              <div class="seg hide-md" role="group" aria-label="View mode">
+              <div class="seg hide-sm" role="group" aria-label="View mode">
                 <button type="button" data-view-mode="typeset" aria-pressed="true" title="Rendered textbook view">Typeset</button>
                 <button type="button" data-view-mode="plain" aria-pressed="false" title="Readable Unicode plain text">Plain</button>
               </div>
             </div>
 
-            <div class="tb-group">
-              <button class="btn btn-primary btn-sm" id="pdf-btn" type="button" title="Download PDF directly (Ctrl+E)">
-                <svg class="ico ico-sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 10 5 5 5-5M12 15V3"/></svg>
-                <span>PDF</span>
-              </button>
-
+            <div class="tb-pin">
               <div class="menu-wrap">
-                <button class="btn btn-sm" id="img-menu-btn" type="button" aria-expanded="false" aria-controls="img-popover" title="Export rendered pages as PNG or JPEG">
-                  <span>Image</span>
+                <button class="btn btn-primary btn-sm" id="export-menu-btn" type="button" aria-expanded="false" aria-controls="export-popover" title="Export or print document">
+                  <svg class="ico ico-sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 10 5 5 5-5M12 15V3"/></svg>
+                  <span>Export</span>
                   <svg class="ico ico-sm" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
                 </button>
-                <div class="popover" id="img-popover" hidden>
-                  <button class="popover-item" type="button" id="export-png-btn">
-                    <span>Export PNG pages</span><small>Crisp math</small>
-                  </button>
-                  <button class="popover-item" type="button" id="export-jpg-btn">
-                    <span>Export JPEG pages</span><small>Compact</small>
-                  </button>
+                <div class="popover" id="export-popover" hidden>
+                  <button class="popover-item" type="button" id="pdf-btn"><span>Download PDF</span><small>Ctrl+E</small></button>
+                  <button class="popover-item" type="button" id="export-png-btn"><span>Export PNG pages</span><small>Crisp math</small></button>
+                  <button class="popover-item" type="button" id="export-jpg-btn"><span>Export JPEG pages</span><small>Compact</small></button>
+                  <div class="popover-sep"></div>
+                  <button class="popover-item" type="button" id="print-btn"><span>Print</span></button>
+                  <button class="popover-item" type="button" id="copy-btn"><span>Copy text</span></button>
                 </div>
-              </div>
-
-              <button class="btn btn-sm btn-ghost" id="print-btn" type="button" title="Open browser print dialog">
-                <svg class="ico ico-sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9V2h12v7"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8"/></svg>
-                <span class="hide-sm">Print</span>
-              </button>
-
-              <div class="menu-wrap">
-                <button class="btn btn-sm btn-ghost" id="copy-btn" type="button" title="Copy clean readable text">
-                  <svg class="ico ico-sm" viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
-                  <span class="hide-sm">Copy</span>
-                </button>
               </div>
             </div>
           </div>
@@ -397,7 +370,8 @@
         <div class="shortcut-grid">
           <kbd>Ctrl / ⌘ + S</kbd><span>Save current note</span>
           <kbd>Ctrl / ⌘ + E</kbd><span>Export PDF directly</span>
-          <kbd>Ctrl / ⌘ + N</kbd><span>Start a new note (safely)</span>
+          <kbd>Alt + N</kbd><span>Start a new note (safely)</span>
+          <kbd>F2</kbd><span>Rename selected file or folder</span>
           <kbd>Ctrl / ⌘ + B</kbd><span>Toggle saved notes rail</span>
           <kbd>Esc</kbd><span>Close menus, dialogs or rail</span>
           <kbd>?</kbd><span>Open this shortcut guide</span>
@@ -420,7 +394,7 @@
       </div>
       <div class="dialog-body">
         <p style="margin-top:0">Plainform processes your notes, equations, tables and images locally in your browser. Nothing is sent to external AI services or analytics servers.</p>
-        <p style="margin-bottom:0">Saved notes and drafts are stored on this device via IndexedDB. When running with the optional local server (<code>node server.mjs</code>), PDF rendering also runs locally using your installed Chrome or Edge browser.</p>
+        <p style="margin-bottom:0">Saved notes, folders and drafts are stored on this device via IndexedDB. Clearing browser site data will delete local notes, so use Backup regularly.</p>
       </div>
       <div class="dialog-foot">
         <button class="btn btn-sm" type="button" data-close-dialog="privacy-dialog">Understood</button>
