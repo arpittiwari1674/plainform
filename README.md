@@ -11,6 +11,10 @@ Paste raw Markdown, LaTeX equations, tables, and figures from ChatGPT or other A
 
 <br>
 
+[![Live Demo](https://img.shields.io/badge/Live%20Demo-Open%20Plainform-C6A86B?style=for-the-badge&labelColor=141416)](https://arpittiwari1674.github.io/plainform/)
+
+<br>
+
 [![Offline Ready](https://img.shields.io/badge/Offline-Ready-C6A86B?style=flat-square&labelColor=141416)](./vendor)
 [![No Account Required](https://img.shields.io/badge/Privacy-100%25%20Local-8FB89B?style=flat-square&labelColor=141416)](#-privacy--local-storage)
 [![Dual PDF Engine](https://img.shields.io/badge/PDF-Vector%20%2B%20Paginated%20Client-F2F0EB?style=flat-square&labelColor=141416)](#-dual-pdf-engine)
