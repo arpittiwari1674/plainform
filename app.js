@@ -894,15 +894,14 @@ Online subscriptions now represent nearly half of total revenue and carry the hi
     // 1. Protect code blocks & inline code first
     let s = src.replace(/```[\s\S]*?```|`[^`\n]+`/g, m => `@@C${code.push(m) - 1}@@`);
 
-    // 2. Display math blocks (negative lookbehind prevents matching \\[4pt] row breaks!)
+    // 2. Explicit display math blocks (negative lookbehind prevents matching \\[4pt] row breaks!)
     s = s.replace(/(?<!\\)\\\[([\s\S]+?)(?<!\\)\\\]/g, (_, t) => keepMath(t, true))
          .replace(/\$\$([\s\S]+?)\$\$/g, (_, t) => keepMath(t, true))
          // Bare square-bracket display math emitted by ChatGPT copy
          .replace(/^[ \t]*\[[ \t]*\n([\s\S]+?)\n[ \t]*\][ \t]*$/gm, (m, t) =>
-           (/[\\=^_∫∑√]/.test(t) && !/^\[/.test(t.trim())) ? keepMath(t, true) : m)
-         .replace(/\\begin\{([a-zA-Z]+\*?)\}[\s\S]+?\\end\{\1\}/g, m => keepMath(m, true));
+           (/[\\=^_∫∑√]/.test(t) && !/^\[/.test(t.trim())) ? keepMath(t, true) : m);
 
-    // 3. Inline math (processed line-by-line so we know if we're inside a Markdown table row!)
+    // 3. Inline math (processed BEFORE standalone \begin{...} so $A=\begin{pmatrix}...\end{pmatrix}$ stays inline!)
     s = s.split('\n').map(line => {
       const isTableRow = /^\s*\|.*\|\s*$/.test(line);
       let l = line;
@@ -927,7 +926,10 @@ Online subscriptions now represent nearly half of total revenue and carry the hi
       return l;
     }).join('\n');
 
-    // 4. Restore code blocks
+    // 4. Standalone \begin{env}...\end{env} display math (not already captured inside inline/display delimiters)
+    s = s.replace(/\\begin\{([a-zA-Z]+\*?)\}[\s\S]+?\\end\{\1\}/g, m => keepMath(m, true));
+
+    // 5. Restore code blocks
     s = s.replace(/@@C(\d+)@@/g, (_, i) => code[+i]);
     return { s, math };
   }
