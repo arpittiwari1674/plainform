@@ -16,220 +16,99 @@
   <link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Inter:wght@300;400;450;500;600;700&family=JetBrains+Mono:wght@400;500&family=Literata:ital,opsz,wght@0,7..72,400;0,7..72,600;0,7..72,700;1,7..72,400&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="styles.css">
 </head>
-<body class="is-intro-active">
-
-  <!-- Subtle Editorial Center-Flash Entrance Overlay (~2.2s, click to skip) -->
-  <div id="intro-veil" aria-hidden="true">
-    <div class="intro-ambient"></div>
-    <div class="intro-inner">
-      <div class="intro-mark-wrap">
-        <img class="intro-mark" src="favicon.svg" width="84" height="84" alt="">
-        <span class="intro-sheen"></span>
-      </div>
-      <div class="intro-wordmark">Plainform<span class="dot">.</span></div>
-      <div class="intro-tagline">The art of preserving intelligence</div>
-      <div class="intro-rule"><span></span></div>
-    </div>
-  </div>
-  <script>
-    /* Start the center entrance immediately (never wait for deferred MathJax bundle) */
-    (() => {
-      const veil = document.getElementById('intro-veil');
-      if (!veil) return;
-      let done = false;
-      const revealSite = () => {
-        if (done) return;
-        done = true;
-        document.body.classList.remove('is-intro-active');
-        veil.classList.add('is-done');
-        setTimeout(() => veil.remove(), 700);
-      };
-      veil.addEventListener('click', revealSite, { once: true });
-      window.__pfIntroTimer = setTimeout(revealSite, 2150);
-    })();
-  </script>
+<body>
 
   <!-- =====================================================================
-       LANDING PAGE — Editorial Showcase & Transformation Instrument
+       LANDING PAGE — Focused, Editorial Showcase
        ===================================================================== -->
   <div id="cover" aria-label="Plainform overview">
     <nav class="cover-nav" id="cover-nav" aria-label="Primary navigation">
-      <a class="wordmark" href="#cover" aria-label="Plainform home">
-        <img class="brand-logo" src="favicon.svg" width="28" height="28" alt="">
-        <span>Plainform<span class="dot">.</span></span>
-      </a>
-      <div class="cover-nav-right">
-        <a class="cover-nav-link" href="#story-section">How it works</a>
-        <a class="cover-nav-link" href="#themes-step">Paper themes</a>
-        <button class="cover-nav-cta" id="enter-top" type="button">
-          <span>Open workspace</span>
-          <span class="arrow" aria-hidden="true">↗</span>
-        </button>
+      <div class="cover-container cover-nav-inner">
+        <a class="wordmark" href="#cover" aria-label="Plainform home">
+          <img class="brand-logo" src="favicon.svg" width="26" height="26" alt="">
+          <span>Plainform<span class="dot">.</span></span>
+        </a>
+        <button class="cover-nav-cta" id="enter-top" type="button">Open notes</button>
       </div>
     </nav>
 
-    <main>
+    <main class="cover-container">
       <section class="hero" aria-labelledby="hero-heading">
-        <div class="hero-ambient" aria-hidden="true"></div>
-
         <div class="hero-copy">
-          <div class="hero-eyebrow mono-label">From AI chat to document</div>
+          <div class="hero-eyebrow mono-label">Plainform · Notes</div>
           <h1 class="hero-title" id="hero-heading">
-            <span class="mask"><span>Paste messy text.</span></span>
-            <span class="mask"><span>Get a <em>clean document.</em></span></span>
+            <span class="hero-line">Study,</span>
+            <span class="hero-line"><em>your way.</em></span>
           </h1>
-          <p class="hero-lead">Turn AI answers and Markdown notes into readable documents with equations, tables and images. Edit, then export.</p>
+          <p class="hero-lead">Organise, edit and export your study notes in one place.</p>
           <div class="hero-actions">
-            <button class="cta-primary" data-enter type="button">
-              <span>Open workspace</span>
-              <svg class="ico ico-sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
-            </button>
+            <button class="cta-primary" data-enter type="button">Open notes</button>
             <button class="btn cta-secondary" data-enter="sample" type="button">Try a sample</button>
           </div>
           <p class="hero-note">No account needed. Your notes stay in your browser.</p>
         </div>
 
-        <div class="hero-visual" aria-label="Side-by-side transformation demonstration">
-          <div class="transform-shell">
-            <div class="transform-frame is-side-by-side" id="transform-frame">
-              <!-- Panel 1: Raw pasted AI content -->
-              <div class="t-layer t-raw">
-                <div class="t-head">
-                  <span>Raw input</span>
-                  <span>Markdown + LaTeX</span>
-                </div>
-                <pre><span class="tok-dim">## **</span>The Gaussian integral<span class="tok-dim">**</span>
-
-The area under this curve is:
+        <div class="hero-visual" aria-label="Before and after preview">
+          <div class="transform-frame" id="transform-frame">
+            <div class="t-layer t-raw">
+              <div class="t-head"><span>Raw input</span></div>
+              <pre><span class="tok-dim">##</span> Power rule
 
 <span class="tok-tex">\[
-\boxed{\int_{-\infty}^{\infty} e^{-x^2}\,dx = \sqrt{\pi}}
+\int_0^1 x^2\,dx = \frac{1}{3}
 \]</span>
 
-<span class="tok-tbl">| Property  | Result        |
-|-----------|---------------|
-| Integrand | even function |
-| Value     | about 1.772   |</span></pre>
-              </div>
-
-              <!-- Panel 2: Finished document -->
-              <div class="t-layer t-doc">
-                <div class="t-head">
-                  <span>Finished page</span>
-                  <span>Classic · A4</span>
-                </div>
-                <div class="t-doc-body">
-                  <h3>The Gaussian integral</h3>
-                  <p>The area under this curve is:</p>
-                  <div class="t-eq-box" id="hero-eq">
-                    <span class="t-doc-eq-fallback">∫<sub>−∞</sub><sup>∞</sup> e<sup>−x²</sup> dx = √π</span>
-                  </div>
-                  <table>
-                    <thead>
-                      <tr><th>Property</th><th>Result</th></tr>
-                    </thead>
-                    <tbody>
-                      <tr><td>Integrand</td><td>even function</td></tr>
-                      <tr><td>Value</td><td>about 1.772</td></tr>
-                    </tbody>
-                  </table>
-                  <div class="t-doc-foot">
-                    <span>Structure &amp; math preserved</span>
-                    <span>Ready for PDF</span>
-                  </div>
-                </div>
-              </div>
-
-              <div class="t-scan" aria-hidden="true"></div>
+<span class="tok-tbl">| Rule   | Result |
+|--------|--------|
+| Power  | 1 / 3  |
+| Method | Exact  |</span></pre>
             </div>
 
-            <div class="transform-bar">
-              <div class="transform-meta" id="t-phases">
-                <span data-p="0" class="on">Raw</span>
-                <span data-p="1">Interpret</span>
-                <span data-p="2">Refine</span>
-                <span data-p="3">Composed</span>
-              </div>
-              <button class="btn btn-sm btn-ghost" id="replay" type="button" aria-label="Replay transformation demonstration">
-                <svg class="ico ico-sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg>
-                <span>Replay</span>
-              </button>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      <section class="story-wrap" id="story-section" aria-label="Capabilities">
-        <div class="story-intro">
-          <div>
-            <span class="mono-label">Workflow</span>
-            <h2>Built for the way<br>you actually study.</h2>
-          </div>
-          <p>Paste directly from ChatGPT or other AI assistants. Edit your notes in a calm source panel, customize paper and typography, and export faithful PDFs with zero duplicated equations.</p>
-        </div>
-
-        <div class="story-grid">
-          <div class="story-steps">
-            <article class="story-step on" data-s="0">
-              <span class="mono-label">01 · Mathematics</span>
-              <h3>Mathematics, set properly.</h3>
-              <p>Inline equations, display derivations, fractions, matrices, cases, conditional probability and boxed answers are interpreted cleanly—and never duplicated on export.</p>
-              <div class="story-mobile-visual" data-mobile-stage="0"></div>
-            </article>
-
-            <article class="story-step" data-s="1">
-              <span class="mono-label">02 · Tables</span>
-              <h3>Tables find their shape.</h3>
-              <p>Markdown and rich-copied HTML tables become properly ruled rows and columns with embedded equations intact and automatic header repetition across pages.</p>
-              <div class="story-mobile-visual" data-mobile-stage="1"></div>
-            </article>
-
-            <article class="story-step" data-s="2">
-              <span class="mono-label">03 · Figures</span>
-              <h3>Figures stay with you.</h3>
-              <p>Drop, select or paste screenshots, graphs and diagrams right into your notes. Aspect ratios are preserved and images stay attached to your saved documents.</p>
-              <div class="story-mobile-visual" data-mobile-stage="2"></div>
-            </article>
-
-            <article class="story-step" data-s="3" id="themes-step">
-              <span class="mono-label">04 · Publishing</span>
-              <h3>Three papers. True PDFs.</h3>
-              <p>Choose Classic warm paper, pure black Dark Classic, or printer-ready Essential—while keeping the workspace dark. Export directly in A3, A4, A5, Letter or Legal.</p>
-              <div class="story-mobile-visual" data-mobile-stage="3"></div>
-            </article>
-          </div>
-
-          <div class="story-stage-col" aria-live="polite">
-            <div id="stage">
-              <div class="stage-bar">
-                <span class="mono-label" id="stage-label">01 · Mathematics</span>
-                <span class="mono-label" id="stage-meta">MathJax SVG</span>
-              </div>
-              <div class="stage-body" id="stage-body">
-                <div class="stage-content" id="stage-content"></div>
+            <div class="t-layer t-doc">
+              <div class="t-head"><span>Finished page</span></div>
+              <div class="t-doc-body">
+                <h3>Power rule</h3>
+                <div class="t-eq-box" id="hero-eq">
+                  <span class="t-doc-eq-fallback">∫₀¹ x² dx = 1/3</span>
+                </div>
+                <table>
+                  <thead>
+                    <tr><th>Rule</th><th>Result</th></tr>
+                  </thead>
+                  <tbody>
+                    <tr><td>Power</td><td>1 / 3</td></tr>
+                    <tr><td>Method</td><td>Exact</td></tr>
+                  </tbody>
+                </table>
               </div>
             </div>
           </div>
         </div>
       </section>
 
-      <section class="cover-end">
-        <span class="mono-label">Plainform.</span>
-        <h2>The art of preserving intelligence<span class="dot">.</span></h2>
-        <p>Your thoughts deserve better paper.</p>
-        <button class="cta-primary" data-enter type="button">
-          <span>Open workspace</span>
-          <span aria-hidden="true">↗</span>
-        </button>
+      <section class="hero-points" aria-label="Key features">
+        <div class="hero-point">
+          <span class="hero-point-num">01</span>
+          <p>Equations and tables, properly formatted.</p>
+        </div>
+        <div class="hero-point">
+          <span class="hero-point-num">02</span>
+          <p>Folders to keep subjects organised.</p>
+        </div>
+        <div class="hero-point">
+          <span class="hero-point-num">03</span>
+          <p>Export to PDF when you're ready.</p>
+        </div>
       </section>
     </main>
 
     <footer class="cover-footer">
-      <span>Plainform<span style="color:var(--accent)">.</span> — Built for the way you think.</span>
-      <div class="cover-footer-links">
-        <button type="button" id="footer-open-btn">Workspace</button>
-        <button type="button" id="footer-shortcuts-btn">Shortcuts</button>
-        <button type="button" id="footer-privacy-btn">Local privacy</button>
+      <div class="cover-container cover-footer-inner">
+        <span>Plainform<span style="color:var(--accent)">.</span></span>
+        <div class="cover-footer-links">
+          <button type="button" id="footer-shortcuts-btn">Shortcuts</button>
+          <button type="button" id="footer-privacy-btn">Local privacy</button>
+        </div>
       </div>
     </footer>
   </div>

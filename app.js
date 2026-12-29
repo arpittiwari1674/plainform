@@ -4056,28 +4056,8 @@ ${clone.outerHTML}
   }
 
   /* Landing page transformation replay & narrative */
-  let phaseTimers = [];
   function playTransformation() {
-    const frame = $('transform-frame');
-    const spans = [...document.querySelectorAll('#t-phases span')];
-    phaseTimers.forEach(clearTimeout);
-    phaseTimers = [];
-    const width = frame.clientWidth || 560;
-    frame.style.setProperty('--scan-w', `${width}px`);
-    frame.classList.remove('is-playing', 'is-settled');
-    void frame.offsetWidth;
-    if (REDUCED_MOTION) {
-      frame.classList.add('is-settled');
-      spans.forEach((s, i) => s.classList.toggle('on', i === 3));
-      return;
-    }
-    frame.classList.add('is-playing');
-    [0, 520, 1200, 2150].forEach((ms, idx) => {
-      phaseTimers.push(setTimeout(() => {
-        spans.forEach((s, i) => s.classList.toggle('on', i === idx));
-        if (idx === 3) frame.classList.add('is-settled');
-      }, ms));
-    });
+    // Side-by-side preview is always crisp and immediately readable.
   }
 
   const STAGE_ITEMS = [
@@ -4153,14 +4133,15 @@ ${clone.outerHTML}
   ];
 
   function showStage(idx) {
+    const body = $('stage-body');
+    const content = $('stage-content');
+    if (!body || !content) return;
     if (idx === store.ui.activeStage) return;
     store.ui.activeStage = idx;
     const item = STAGE_ITEMS[idx];
-    const body = $('stage-body');
-    const content = $('stage-content');
     document.querySelectorAll('.story-step').forEach(s => s.classList.toggle('on', +s.dataset.s === idx));
-    $('stage-label').textContent = item.label;
-    $('stage-meta').textContent = item.meta;
+    if ($('stage-label')) $('stage-label').textContent = item.label;
+    if ($('stage-meta')) $('stage-meta').textContent = item.meta;
     content.classList.add('swapping');
     setTimeout(() => {
       body.classList.toggle('is-dark', item.dark);
@@ -4183,10 +4164,10 @@ ${clone.outerHTML}
       dom.coverNav.classList.toggle('scrolled', dom.cover.scrollTop > 12);
     }, { passive: true });
     $('enter-top').addEventListener('click', () => enterWorkspace(false));
-    $('footer-open-btn').addEventListener('click', () => enterWorkspace(false));
+    $('footer-open-btn')?.addEventListener('click', () => enterWorkspace(false));
     document.querySelectorAll('[data-enter]').forEach(btn =>
       btn.addEventListener('click', () => enterWorkspace(btn.dataset.enter === 'sample')));
-    $('replay').addEventListener('click', playTransformation);
+    $('replay')?.addEventListener('click', playTransformation);
     $('back-cover').addEventListener('click', returnToCover);
     $('overview-btn').addEventListener('click', returnToCover);
 
@@ -4673,10 +4654,12 @@ ${clone.outerHTML}
       ensureMathJaxStyles();
       updateMathStatus('ready', 'Math ready');
 
-      // Upgrade hero Gaussian integral equation
-      const eq = window.MathJax.tex2svg(String.raw`\int_{-\infty}^{\infty} e^{-x^2}\,dx = \sqrt{\pi}`, { display: true });
-      eq.querySelectorAll('mjx-assistive-mml').forEach(el => el.remove());
-      $('hero-eq').replaceChildren(eq);
+      // Upgrade hero integral equation with crisp MathJax SVG
+      if ($('hero-eq')) {
+        const eq = window.MathJax.tex2svg(String.raw`\int_0^1 x^2\,dx = \frac{1}{3}`, { display: true });
+        eq.querySelectorAll('mjx-assistive-mml').forEach(el => el.remove());
+        $('hero-eq').replaceChildren(eq);
+      }
 
       // Refresh stage 0 and mobile stages
       const cur = store.ui.activeStage;
