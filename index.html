@@ -543,12 +543,12 @@ For any real line integral:
     };
   </script>
 
-  <!-- Pinned Local Offline Vendor Libraries -->
-  <script defer src="vendor/tex-svg.js"></script>
+  <!-- Pinned Local Offline Vendor Libraries (core loads first; MathJax loads async without blocking UI/PDF!) -->
   <script defer src="vendor/marked.min.js"></script>
   <script defer src="vendor/purify.min.js"></script>
   <script defer src="vendor/html2canvas.min.js"></script>
   <script defer src="vendor/jspdf.umd.min.js"></script>
   <script defer src="app.js"></script>
+  <script async src="vendor/tex-svg.js"></script>
 </body>
 </html>

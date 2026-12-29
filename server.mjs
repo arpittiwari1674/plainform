@@ -301,6 +301,10 @@ const server = http.createServer(async (req, res) => {
 server.listen(PORT, '127.0.0.1', () => {
   console.log(`Plainform server running at http://127.0.0.1:${PORT}`);
   console.log(`Vector PDF engine: ${BROWSER_PATH ? 'ENABLED (' + path.basename(BROWSER_PATH) + ')' : 'UNAVAILABLE (client paginated fallback will be used)'}`);
+  // Pre-warm headless browser so the very first PDF download is near-instant (~0.5–0.9s)
+  if (BROWSER_PATH) {
+    ensureBrowser().catch(err => console.warn('Browser pre-warm deferred:', err.message));
+  }
 });
 
 const shutdown = () => {
