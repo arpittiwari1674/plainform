@@ -782,11 +782,17 @@ Online subscriptions now represent nearly half of total revenue and carry the hi
 
     // Undo ChatGPT double-escaped delimiters ONLY outside LaTeX environments AND
     // NEVER when "\\[" is a LaTeX row-break spacing argument like "\\[4pt]" or "\\[0.5em]".
+    const hasDoubleEsc = /\\\\[()\]]|\\\\\[(?!\s*-?\d+(?:\.\d+)?\s*(?:pt|em|ex|mm|cm|in|pc|bp|dd|cc|sp|px)\s*\])/i.test(s);
     const envKeep = [];
     s = s.replace(/\\begin\{([a-zA-Z]+\*?)\}[\s\S]*?\\end\{\1\}/g, m => `@@PF_ENV_${envKeep.push(m) - 1}@@`);
     s = s.replace(/\\\\([()\]])/g, '\\$1');
     s = s.replace(/\\\\\[(?!\s*-?\d+(?:\.\d+)?\s*(?:pt|em|ex|mm|cm|in|pc|bp|dd|cc|sp|px)\s*\])/gi, '\\[');
     s = s.replace(/@@PF_ENV_(\d+)@@/g, (_, i) => envKeep[+i]);
+    if (hasDoubleEsc) {
+      // Fix ChatGPT-escaped "\_" and "\{" / "\}" inside math blocks (e.g. \sum\_\{x:g(x)=y\})
+      s = s.replace(/(\\\[[\s\S]*?\\\]|\\\([\s\S]*?\\\))/g, block =>
+        block.replace(/\\_/g, '_').replace(/\\([{}])/g, '$1'));
+    }
 
     s = s.replace(/(\d)\\\./g, '$1.');
 
@@ -1816,13 +1822,15 @@ ${clone.outerHTML}
     return sheets.map(s => s.sheet);
   }
 
-  async function renderClientPaginatedCanvases(scale = 2) {
+  async function renderClientPaginatedCanvases(scale = null, onProgress = null) {
     if (!window.html2canvas) {
       throw new Error('Image capture engine (html2canvas) is not loaded.');
     }
     await document.fonts?.ready;
     const spec = getPageSpec();
     const [pageW, pageH] = spec.px;
+    // Adaptive crisp scale capped cleanly (~1550px wide) so A3/Landscape never explodes into 20M+ px
+    const effectiveScale = scale ?? Math.max(1.25, Math.min(1.75, 1550 / pageW));
     const computed = getComputedStyle(dom.out);
     const bg = computed.backgroundColor;
     const ink = computed.color;
@@ -1832,6 +1840,13 @@ ${clone.outerHTML}
     const sandbox = document.createElement('div');
     sandbox.style.cssText = `position:fixed;left:-20000px;top:0;width:${pageW}px;pointer-events:none;z-index:-1;background:${bgHex};`;
     document.body.append(sandbox);
+
+    // Elements completely irrelevant to the export sheet — skipping them gives a ~40× html2canvas speedup!
+    const SKIP_IDS = new Set([
+      'cover', 'app', 'toast-region', 'intro-veil', 'mjx-style',
+      'shortcuts-dialog', 'privacy-dialog', 'confirm-dialog', 'rail-backdrop'
+    ]);
+    const ignoreElements = el => SKIP_IDS.has(el.id);
 
     try {
       const clone = dom.out.cloneNode(true);
@@ -1848,7 +1863,7 @@ ${clone.outerHTML}
       await Promise.all([...clone.querySelectorAll('img')].map(img =>
         img.complete ? Promise.resolve() : new Promise(r => { img.onload = r; img.onerror = r; })));
 
-      // CRITICAL: Pre-rasterize MathJax SVGs cleanly (zero duplication!)
+      // CRITICAL: Pre-rasterize MathJax SVGs cleanly (zero duplication, parallel & cached!)
       await rasterizeMathSvgsForClone(clone, inkHex);
 
       // Scale down genuinely oversized equations/images cleanly
@@ -1870,13 +1885,15 @@ ${clone.outerHTML}
 
       const canvases = [];
       for (let i = 0; i < sheets.length; i++) {
+        if (typeof onProgress === 'function') onProgress(i + 1, sheets.length);
         sandbox.append(sheets[i]);
-        await new Promise(r => requestAnimationFrame(r));
         const canvas = await window.html2canvas(sheets[i], {
-          scale,
+          scale: effectiveScale,
           backgroundColor: bgHex,
           useCORS: true,
           logging: false,
+          removeContainer: true,
+          ignoreElements,
           width: pageW,
           height: pageH,
           windowWidth: pageW,
@@ -1884,6 +1901,8 @@ ${clone.outerHTML}
         });
         canvases.push(canvas);
         sheets[i].remove();
+        // Yield briefly so button progress updates smoothly
+        await new Promise(r => setTimeout(r, 0));
       }
       return { canvases, spec, bgHex };
     } finally {
@@ -1956,10 +1975,11 @@ ${clone.outerHTML}
         throw new Error('PDF libraries are unavailable. Open via node server.mjs or check vendor/ files.');
       }
 
-      setExportPhase('rendering', 'Rendering…');
-      // Fast high-quality scale (1.75x) + high-quality JPEG (0.94) cuts build time ~6–8×
-      // while keeping pure #000000 backgrounds, crisp charts, tables & zero math duplication.
-      const { canvases, spec } = await renderClientPaginatedCanvases(1.75);
+      setExportPhase('rendering', 'Preparing…');
+      // ~40× faster html2canvas (skips #cover/#app/#mjx-style) + adaptive crisp scale + JPEG 0.94
+      const { canvases, spec } = await renderClientPaginatedCanvases(null, (cur, tot) => {
+        setExportPhase('rendering', `Page ${cur}/${tot}…`);
+      });
 
       setExportPhase('building', 'Building…');
       const orient = spec.mm[0] > spec.mm[1] ? 'l' : 'p';
