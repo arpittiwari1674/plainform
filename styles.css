@@ -1586,6 +1586,100 @@ kbd {
   background: var(--border-subtle);
   margin: 4px 6px;
 }
+
+/* Recent Files View — Larger Padded Rows */
+.recent-cards {
+  padding: 4px 10px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  overflow-y: auto;
+  flex: 1;
+  min-height: 0;
+}
+.rc-row {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 12px 12px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border-subtle);
+  background: var(--surface-1);
+  transition: background-color var(--dur-fast), border-color var(--dur-fast);
+}
+.rc-row:hover {
+  background: var(--surface-2);
+  border-color: var(--border-default);
+}
+.rc-row.active {
+  background: var(--surface-2);
+  border-color: var(--accent-border);
+}
+.rc-top {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+}
+.rc-open-btn {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  text-align: left;
+  color: var(--text-primary);
+}
+.rc-title {
+  flex: 1;
+  min-width: 0;
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1.3;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.rc-preview {
+  padding-left: 21px;
+  font-size: 11.8px;
+  line-height: 1.4;
+  color: var(--text-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.rc-meta {
+  padding-left: 21px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font: 400 10.5px/1 var(--font-mono);
+  color: var(--text-subtle);
+}
+.rc-folder {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  max-width: 68%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  padding: 3px 6px;
+  border-radius: 4px;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid var(--border-subtle);
+  color: var(--text-secondary);
+  font-size: 10px;
+}
+.rc-row:hover .tree-more-btn,
+.rc-row:focus-within .tree-more-btn,
+.rc-row.active .tree-more-btn {
+  opacity: 1;
+}
 .rail-search {
   padding: 0 12px 8px;
   flex: 0 0 auto;

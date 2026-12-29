@@ -299,7 +299,10 @@ For any real line integral:
           <div class="rail-tabs-wrap">
             <div class="seg rail-tabs" role="tablist" aria-label="Library view">
               <button type="button" role="tab" id="rail-tab-notes" data-rail-tab="notes" aria-selected="true" aria-pressed="true">
-                Notes (<span id="note-count">0</span>)
+                Files (<span id="note-count">0</span>)
+              </button>
+              <button type="button" role="tab" id="rail-tab-recent" data-rail-tab="recent" aria-selected="false" aria-pressed="false">
+                Recent
               </button>
               <button type="button" role="tab" id="rail-tab-bin" data-rail-tab="bin" aria-selected="false" aria-pressed="false">
                 Bin (<span id="bin-count">0</span>)
@@ -326,6 +329,7 @@ For any real line integral:
           </div>
 
           <div id="note-list" class="explorer-tree" role="tree" aria-label="File explorer"></div>
+          <div id="recent-list" class="recent-cards" aria-label="Recent files" hidden></div>
           <ul id="bin-list" aria-label="Recovery bin list" hidden></ul>
 
           <div class="rail-foot">

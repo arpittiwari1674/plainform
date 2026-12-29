@@ -2747,6 +2747,7 @@ ${clone.outerHTML}
     if (target) store.persistence.openFolderIds.add(target);
     savePrefs();
     renderNoteList();
+    if (store.ui.railTab === 'recent') renderRecentList();
     if (!store.editor.source.trim()) renderEmptyState();
     notify(`Moved “${note.title}” to ${target ? getFolderPath(target) : 'Unfiled'}.`);
     return true;
@@ -2923,6 +2924,7 @@ ${clone.outerHTML}
   function renderNoteList() {
     const q = store.persistence.searchQuery.trim().toLowerCase();
     dom.noteCount.textContent = String(store.persistence.notes.length);
+    if (store.ui.railTab === 'recent') renderRecentList();
     if (dom.railSearchWrap) dom.railSearchWrap.hidden = store.ui.railTab === 'bin';
     dom.noteList.innerHTML = '';
 
@@ -3361,22 +3363,136 @@ ${clone.outerHTML}
     if (window.innerWidth <= 1024) setRailOpen(false);
   }
 
+  function extractPreviewSnippet(src) {
+    const clean = (src || '')
+      .replace(/```[\s\S]*?```|~~~[\s\S]*?~~~/g, ' [code] ')
+      .replace(/!\[[^\]]*\]\([^)]*\)/g, ' [image] ')
+      .replace(/^#{1,6}\s+.*$/gm, '')
+      .replace(/[#>*_`~|]+/g, ' ')
+      .replace(/\\\[|\\\]|\\\(|\\\)|\$\$/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim();
+    return clean ? clean.slice(0, 110) : 'No preview text yet';
+  }
+
+  function renderRecentList() {
+    const el = $('recent-list');
+    if (!el) return;
+    const q = store.persistence.searchQuery.trim().toLowerCase();
+    const sorted = [...store.persistence.notes].sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
+    const filtered = q
+      ? sorted.filter(n =>
+          (n.title || '').toLowerCase().includes(q) ||
+          (n.source || '').toLowerCase().includes(q) ||
+          getFolderPath(n.folderId).toLowerCase().includes(q))
+      : sorted;
+
+    el.innerHTML = '';
+    if (!filtered.length) {
+      const empty = document.createElement('div');
+      empty.className = 'note-empty';
+      empty.textContent = q ? 'No matching recent files.' : 'No saved notes yet.';
+      el.append(empty);
+      return;
+    }
+
+    filtered.forEach(note => {
+      const card = document.createElement('div');
+      card.className = `rc-row${note.id === store.persistence.currentNoteId ? ' active' : ''}`;
+
+      const top = document.createElement('div');
+      top.className = 'rc-top';
+
+      const openBtn = document.createElement('button');
+      openBtn.type = 'button';
+      openBtn.className = 'rc-open-btn';
+      openBtn.innerHTML = SVG_FILE;
+      const title = document.createElement('span');
+      title.className = 'rc-title';
+      title.textContent = note.title || 'Untitled document';
+      title.title = `${title.textContent} (double-click or F2 to rename)`;
+      title.addEventListener('dblclick', e => {
+        e.stopPropagation();
+        beginInlineRename(title, note.title || 'Untitled document', next => renameNoteById(note.id, next));
+      });
+      openBtn.append(title);
+      openBtn.addEventListener('click', () => openSavedNote(note.id));
+      openBtn.addEventListener('keydown', e => {
+        if (e.key === 'F2') {
+          e.preventDefault();
+          beginInlineRename(title, note.title || 'Untitled document', next => renameNoteById(note.id, next));
+        }
+      });
+
+      const moreBtn = document.createElement('button');
+      moreBtn.type = 'button';
+      moreBtn.className = 'tree-more-btn';
+      moreBtn.innerHTML = SVG_MORE;
+      moreBtn.setAttribute('aria-label', `Actions for ${title.textContent}`);
+      moreBtn.addEventListener('click', e => {
+        e.stopPropagation();
+        openCtxMenu(moreBtn, [
+          { label: 'Rename', hint: 'F2', onClick: () => beginInlineRename(title, note.title || 'Untitled document', next => renameNoteById(note.id, next)) },
+          { label: 'Move to…', hint: '▸', submenu: () => [
+            { head: 'Move note to' },
+            { label: 'Unfiled', disabled: !note.folderId, onClick: () => moveNoteToFolder(note.id, null) },
+            ...store.persistence.folders
+              .sort((a, b) => getFolderPath(a.id).localeCompare(getFolderPath(b.id)))
+              .map(f => ({
+                label: getFolderPath(f.id),
+                disabled: note.folderId === f.id,
+                onClick: () => moveNoteToFolder(note.id, f.id)
+              }))
+          ]},
+          { label: 'Duplicate', onClick: () => duplicateNote(note) },
+          { sep: true },
+          { label: 'Delete', danger: true, onClick: () => deleteSavedNote(note.id) }
+        ]);
+      });
+
+      top.append(openBtn, moreBtn);
+
+      const prev = document.createElement('div');
+      prev.className = 'rc-preview';
+      prev.textContent = extractPreviewSnippet(note.source);
+      prev.addEventListener('click', () => openSavedNote(note.id));
+
+      const meta = document.createElement('div');
+      meta.className = 'rc-meta';
+      const folderPill = document.createElement('span');
+      folderPill.className = 'rc-folder';
+      folderPill.textContent = getFolderPath(note.folderId);
+      const time = document.createElement('span');
+      time.textContent = formatRelativeTime(note.updatedAt);
+      meta.append(folderPill, time);
+
+      card.append(top, prev, meta);
+      el.append(card);
+    });
+  }
+
   function setRailTab(tab) {
-    store.ui.railTab = tab === 'bin' ? 'bin' : 'notes';
+    store.ui.railTab = tab === 'bin' ? 'bin' : tab === 'recent' ? 'recent' : 'notes';
     const isBin = store.ui.railTab === 'bin';
+    const isRecent = store.ui.railTab === 'recent';
     document.querySelectorAll('[data-rail-tab]').forEach(btn => {
       const on = btn.dataset.railTab === store.ui.railTab;
       btn.setAttribute('aria-selected', String(on));
       btn.setAttribute('aria-pressed', String(on));
     });
-    dom.noteList.hidden = isBin;
+    dom.noteList.hidden = isBin || isRecent;
+    if ($('recent-list')) $('recent-list').hidden = !isRecent;
     dom.binList.hidden = !isBin;
-    $('rail-notes-actions').hidden = isBin;
+    $('rail-notes-actions').hidden = isBin || isRecent;
     $('rail-notes-foot').hidden = isBin;
     $('rail-bin-foot').hidden = !isBin;
     $('empty-bin-btn').disabled = store.persistence.trash.length === 0;
     dom.railSearchWrap.hidden = isBin;
+    if (dom.noteSearch) {
+      dom.noteSearch.placeholder = isRecent ? 'Search recent files…' : 'Search files & folders…';
+    }
     if (isBin) renderBinList();
+    else if (isRecent) renderRecentList();
     else renderNoteList();
   }
 
@@ -3468,6 +3584,7 @@ ${clone.outerHTML}
     store.persistence.notes = [restored, ...store.persistence.notes.filter(x => x.id !== restored.id)];
     renderBinList();
     renderNoteList();
+    renderRecentList();
     renderDocument();
     notify(`Restored “${restored.title}” from Recovery Bin.`, {
       variant: 'accent',
@@ -4108,7 +4225,15 @@ ${clone.outerHTML}
     $('ws-save-btn').addEventListener('click', () => saveCurrentNote({ silent: false }));
     $('ws-new-btn').addEventListener('click', startNewNote);
     $('ws-delete-btn').addEventListener('click', deleteCurrentNote);
-    $('ws-recent-btn').addEventListener('click', openWorkspaceLauncher);
+    $('ws-recent-btn').addEventListener('click', () => {
+      if (store.ui.railOpen && store.ui.railTab === 'recent') {
+        setRailOpen(false);
+        return;
+      }
+      setRailTab('recent');
+      setRailOpen(true);
+      setTimeout(() => dom.noteSearch?.focus(), 60);
+    });
 
     // Workspace Launch Hub actions
     $('launch-new-btn').addEventListener('click', () => {
@@ -4136,7 +4261,8 @@ ${clone.outerHTML}
     });
     dom.noteSearch.addEventListener('input', e => {
       store.persistence.searchQuery = e.target.value;
-      renderNoteList();
+      if (store.ui.railTab === 'recent') renderRecentList();
+      else renderNoteList();
     });
     $('export-all-btn').addEventListener('click', () => {
       if (!store.persistence.notes.length) return notify('No saved notes to export.');
