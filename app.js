@@ -344,6 +344,9 @@ Online subscriptions now represent nearly half of total revenue and carry the hi
     mathStatusBtn: $('math-status-btn'),
     saveStatus: $('save-status'),
     saveStatusText: $('save-status-text'),
+    wsSaveBtn: $('ws-save-btn'),
+    wsSaveLabel: $('ws-save-label'),
+    wsDeleteBtn: $('ws-delete-btn'),
     pdfEnginePill: $('pdf-engine-pill'),
     themeSelect: $('theme-select'),
     fsDec: $('fs-dec'),
@@ -505,7 +508,7 @@ Online subscriptions now represent nearly half of total revenue and carry the hi
       renderBinList();
 
       const draft = await idbOp('kv', 'readonly', os => os.get('draft'));
-      if (draft && draft.value && typeof draft.value.source === 'string') {
+      if (draft && draft.value && (typeof draft.value.source === 'string' || Array.isArray(draft.value.assets))) {
         store.editor.title = draft.value.title || '';
         store.editor.source = draft.value.source || '';
         store.persistence.currentNoteId = draft.value.currentNoteId || null;
@@ -513,9 +516,15 @@ Online subscriptions now represent nearly half of total revenue and carry the hi
         dom.ta.value = store.editor.source;
         restoreAssets(draft.value.assets);
         resetHistory(store.editor.source);
+        store.editor.lastSavedSignature = currentSignature();
+        store.persistence.dirty = false;
         store.editor.resetPoint = { title: store.editor.title, source: store.editor.source, assets: serializeAssets() };
-        setSaveStatus('saved', 'Draft restored');
+        setSaveStatus('saved', 'Saved');
+      } else {
+        store.editor.lastSavedSignature = currentSignature();
+        setSaveStatus('saved', 'Saved');
       }
+      updateHeaderNoteButtons();
     } catch (err) {
       store.persistence.storageMode = 'memory';
       dom.storageInfo.textContent = 'Session storage only (IndexedDB unavailable).';
@@ -530,13 +539,36 @@ Online subscriptions now represent nearly half of total revenue and carry the hi
     draftTimer = setTimeout(persistDraft, CONFIG.draftDebounceMs);
   }
 
+  function currentSignature() {
+    const assetIds = [...store.assets.map.keys()].join(',');
+    return `${store.editor.title}\0${store.editor.source}\0${assetIds}`;
+  }
+
+  function hasNoteContent() {
+    return Boolean(store.editor.source.trim() || store.editor.title.trim() || store.assets.map.size > 0);
+  }
+
+  function updateHeaderNoteButtons() {
+    const hasSaved = Boolean(store.persistence.currentNoteId && store.persistence.notes.some(n => n.id === store.persistence.currentNoteId));
+    const empty = !hasSaved && !hasNoteContent();
+    if (dom.wsDeleteBtn) {
+      dom.wsDeleteBtn.disabled = empty;
+      dom.wsDeleteBtn.title = empty ? 'Nothing to delete — note is empty' : 'Move current note to Recovery Bin';
+    }
+  }
+
   async function persistDraft() {
     if (store.persistence.storageMode !== 'indexeddb') {
-      setSaveStatus('error', 'Session only');
+      setSaveStatus('error', 'Failed');
+      updateHeaderNoteButtons();
       return;
     }
     try {
       setSaveStatus('saving', 'Saving…');
+      // Autosave non-empty notes into the same Recent entry (never creating duplicates)
+      if (hasNoteContent()) {
+        await saveCurrentNote({ silent: true });
+      }
       await idbOp('kv', 'readwrite', os => os.put({
         key: 'draft',
         value: {
@@ -547,11 +579,11 @@ Online subscriptions now represent nearly half of total revenue and carry the hi
           updatedAt: Date.now()
         }
       }));
-      const sig = `${store.editor.title}\0${store.editor.source}\0${store.assets.map.size}`;
-      store.persistence.dirty = sig !== store.editor.lastSavedSignature;
-      setSaveStatus('saved', store.persistence.currentNoteId && !store.persistence.dirty ? 'Saved' : 'Draft saved');
+      store.persistence.dirty = currentSignature() !== store.editor.lastSavedSignature;
+      setSaveStatus(store.persistence.dirty ? 'unsaved' : 'saved', store.persistence.dirty ? 'Unsaved' : 'Saved');
+      updateHeaderNoteButtons();
     } catch {
-      setSaveStatus('error', 'Save failed');
+      setSaveStatus('error', 'Failed');
       notify('Changes are available in this session but could not be saved locally.', { variant: 'error' });
     }
   }
@@ -559,6 +591,13 @@ Online subscriptions now represent nearly half of total revenue and carry the hi
   function setSaveStatus(state, text) {
     dom.saveStatus.dataset.state = state;
     dom.saveStatusText.textContent = text;
+    if (dom.wsSaveBtn && dom.wsSaveLabel) {
+      dom.wsSaveBtn.dataset.state = state;
+      if (state === 'saved') dom.wsSaveLabel.textContent = 'Saved';
+      else if (state === 'unsaved') dom.wsSaveLabel.textContent = 'Unsaved';
+      else if (state === 'saving') dom.wsSaveLabel.textContent = 'Saving…';
+      else dom.wsSaveLabel.textContent = 'Failed';
+    }
   }
 
   /* 4. NOTIFICATIONS & DIALOGS
@@ -653,7 +692,9 @@ Online subscriptions now represent nearly half of total revenue and carry the hi
   function registerImage(dataUrl, name = 'figure', type = 'image/png', size = 0) {
     const id = 'img_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 6);
     store.assets.map.set(id, { id, name, type, dataUrl, size });
+    store.persistence.dirty = true;
     renderAssetStrip();
+    updateHeaderNoteButtons();
     scheduleDraftSave();
     return id;
   }
@@ -2210,8 +2251,10 @@ ${clone.outerHTML}
       rem.textContent = '×';
       rem.addEventListener('click', () => {
         store.assets.map.delete(asset.id);
+        store.persistence.dirty = true;
         renderAssetStrip();
         renderDocument();
+        updateHeaderNoteButtons();
         scheduleDraftSave();
       });
       chip.append(thumb, info, ins, rem);
@@ -2244,7 +2287,10 @@ ${clone.outerHTML}
   }
 
   function deriveTitle(src) {
-    const first = src.split('\n').find(l => /[A-Za-z0-9]/.test(l)) || 'Untitled document';
+    const first = (src || '').split('\n').find(l => /[A-Za-z0-9]/.test(l));
+    if (!first) {
+      return store.assets.map.size > 0 ? 'Untitled note (images)' : 'Untitled document';
+    }
     return first.replace(/^[#>*\s-]+|\*\*/g, '').replace(/[\\$]/g, '').trim().slice(0, 64) || 'Untitled document';
   }
 
@@ -2295,10 +2341,10 @@ ${clone.outerHTML}
     });
   }
 
-  async function saveCurrentNote() {
+  async function saveCurrentNote({ silent = false } = {}) {
     const src = store.editor.source;
-    if (!src.trim()) {
-      notify('Nothing to save yet.');
+    if (!hasNoteContent()) {
+      if (!silent) notify('Nothing to save yet.');
       return false;
     }
     const now = Date.now();
@@ -2319,46 +2365,101 @@ ${clone.outerHTML}
       version: 1
     };
 
-    store.persistence.notes = [note, ...store.persistence.notes.filter(n => n.id !== id)];
-    store.persistence.currentNoteId = id;
-    store.editor.title = title;
-    dom.docName.value = title;
-    store.editor.lastSavedSignature = `${title}\0${src}\0${store.assets.map.size}`;
-    store.persistence.dirty = false;
-    store.editor.resetPoint = { title, source: src, assets: serializeAssets() };
+    const prevNotes = store.persistence.notes;
+    const prevId = store.persistence.currentNoteId;
+    const prevTitle = store.editor.title;
 
     if (store.persistence.storageMode === 'indexeddb') {
       try {
         await idbOp('notes', 'readwrite', os => os.put(note));
-        await persistDraft();
       } catch {
-        setSaveStatus('error', 'Save failed');
-        notify('Storage unavailable — note kept in memory for this session.', { variant: 'error' });
-        renderNoteList();
+        setSaveStatus('error', 'Failed');
+        if (!silent) notify('Storage unavailable — could not save note.', { variant: 'error' });
+        store.persistence.notes = prevNotes;
+        store.persistence.currentNoteId = prevId;
+        store.editor.title = prevTitle;
         return false;
       }
     }
+
+    store.persistence.notes = [note, ...prevNotes.filter(n => n.id !== id)];
+    store.persistence.currentNoteId = id;
+    if (!silent) {
+      store.editor.title = title;
+      dom.docName.value = title;
+    }
+    store.editor.lastSavedSignature = currentSignature();
+    store.persistence.dirty = false;
+    store.editor.resetPoint = { title, source: src, assets: serializeAssets() };
+    if (!silent && store.persistence.storageMode === 'indexeddb') {
+      try {
+        await idbOp('kv', 'readwrite', os => os.put({
+          key: 'draft',
+          value: { title: store.editor.title, source: src, currentNoteId: id, assets: serializeAssets(), updatedAt: now }
+        }));
+      } catch {}
+    }
     renderNoteList();
+    updateHeaderNoteButtons();
     setSaveStatus('saved', 'Saved');
-    notify(`Saved “${title}”.`);
+    if (!silent) notify(`Saved “${title}”.`);
     return true;
+  }
+
+  async function duplicateNote(sourceNote = null) {
+    const base = sourceNote || (hasNoteContent() ? {
+      title: store.editor.title.trim() || deriveTitle(store.editor.source),
+      source: store.editor.source,
+      documentTheme: store.settings.theme,
+      fontSize: store.settings.fontSize,
+      pageSize: store.settings.pageSize,
+      orientation: store.settings.orientation,
+      assets: serializeAssets()
+    } : null);
+    if (!base) return notify('Nothing to duplicate yet.');
+    const now = Date.now();
+    const copyTitle = `${(base.title || 'Untitled document').replace(/\s+\(copy(?:\s+\d+)?\)$/i, '')} (copy)`.slice(0, 120);
+    const copy = {
+      ...base,
+      id: `n_${now}_${Math.random().toString(36).slice(2, 6)}`,
+      title: copyTitle,
+      createdAt: now,
+      updatedAt: now,
+      assets: Array.isArray(base.assets) ? base.assets.map(a => ({ ...a })) : [],
+      version: 1
+    };
+    if (store.persistence.storageMode === 'indexeddb') {
+      try {
+        await idbOp('notes', 'readwrite', os => os.put(copy));
+      } catch {
+        setSaveStatus('error', 'Failed');
+        return notify('Could not duplicate note — storage error.', { variant: 'error' });
+      }
+    }
+    store.persistence.notes = [copy, ...store.persistence.notes];
+    renderNoteList();
+    await openSavedNote(copy.id);
+    notify(`Duplicated as “${copyTitle}”.`);
   }
 
   async function openSavedNote(id) {
     const note = store.persistence.notes.find(n => n.id === id);
     if (!note) return;
-    if (store.persistence.dirty && store.editor.source.trim() && id !== store.persistence.currentNoteId) {
+    if (store.persistence.dirty && hasNoteContent() && id !== store.persistence.currentNoteId) {
       const choice = await confirmAction({
         title: 'Unsaved changes',
         message: 'Save changes to your current document before opening another note?',
         buttons: [
           { label: 'Cancel', value: 'cancel' },
           { label: 'Discard', value: 'discard', variant: 'btn-danger' },
-          { label: 'Save & open', value: 'save', variant: 'btn-accent' }
+          { label: 'Save first', value: 'save', variant: 'btn-accent' }
         ]
       });
       if (choice === 'cancel') return;
-      if (choice === 'save') await saveCurrentNote();
+      if (choice === 'save') {
+        const saved = await saveCurrentNote();
+        if (!saved) return;
+      }
     }
 
     store.persistence.currentNoteId = note.id;
@@ -2371,13 +2472,21 @@ ${clone.outerHTML}
     if (CONFIG.pageSizes[note.pageSize]) store.settings.pageSize = note.pageSize;
     if (note.orientation === 'portrait' || note.orientation === 'landscape') store.settings.orientation = note.orientation;
     restoreAssets(note.assets);
-    store.editor.lastSavedSignature = `${store.editor.title}\0${store.editor.source}\0${store.assets.map.size}`;
+    store.editor.lastSavedSignature = currentSignature();
     store.persistence.dirty = false;
     resetHistory(store.editor.source);
     store.editor.resetPoint = { title: store.editor.title, source: store.editor.source, assets: serializeAssets() };
     renderNoteList();
+    updateHeaderNoteButtons();
     renderDocument();
-    persistDraft();
+    if (store.persistence.storageMode === 'indexeddb') {
+      try {
+        await idbOp('kv', 'readwrite', os => os.put({
+          key: 'draft',
+          value: { title: store.editor.title, source: store.editor.source, currentNoteId: note.id, assets: serializeAssets(), updatedAt: Date.now() }
+        }));
+      } catch {}
+    }
     setSaveStatus('saved', 'Saved');
     if (window.innerWidth <= 1024) setRailOpen(false);
   }
@@ -2532,8 +2641,9 @@ ${clone.outerHTML}
     const savedNote = store.persistence.currentNoteId
       ? store.persistence.notes.find(n => n.id === store.persistence.currentNoteId)
       : null;
-    if (!savedNote && !store.editor.source.trim() && !store.editor.title.trim()) {
-      return notify('No note to delete.');
+    if (!savedNote && !hasNoteContent()) {
+      updateHeaderNoteButtons();
+      return;
     }
     const label = savedNote?.title || store.editor.title.trim() || deriveTitle(store.editor.source);
     const choice = await confirmAction({
@@ -2545,9 +2655,10 @@ ${clone.outerHTML}
       ]
     });
     if (choice !== 'delete') return;
+    clearTimeout(draftTimer);
 
     const snapshot = savedNote
-      ? { ...savedNote }
+      ? { ...savedNote, source: store.editor.source, title: label, assets: serializeAssets() }
       : {
           id: `n_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
           title: label,
@@ -2573,17 +2684,19 @@ ${clone.outerHTML}
     store.persistence.currentNoteId = null;
     store.editor.title = '';
     store.editor.source = '';
-    store.editor.lastSavedSignature = '\x00\x00' + '0';
     store.editor.resetPoint = null;
     store.persistence.dirty = false;
     dom.docName.value = '';
     dom.ta.value = '';
     store.assets.map.clear();
+    store.editor.lastSavedSignature = currentSignature();
     resetHistory('');
     renderAssetStrip();
     renderNoteList();
+    updateHeaderNoteButtons();
+    setSaveStatus('saved', 'Saved');
     renderDocument();
-    persistDraft();
+    await persistDraft();
     notify(`Moved “${label}” to Recovery Bin.`, {
       duration: 6000,
       actionLabel: 'Undo',
@@ -2630,26 +2743,24 @@ ${clone.outerHTML}
     });
   }
 
-  function openWorkspaceLauncher() {
-    const hasDraft = Boolean(store.editor.source.trim() || store.editor.title.trim());
-    const contBtn = $('launch-continue-btn');
-    contBtn.hidden = !hasDraft;
-    if (hasDraft) {
-      const title = store.editor.title.trim() || deriveTitle(store.editor.source);
-      const words = store.editor.source.trim() ? store.editor.source.trim().split(/\s+/).length : 0;
-      $('launch-continue-title').textContent = `Continue “${title}”`;
-      $('launch-continue-meta').textContent = `${words.toLocaleString()} word${words === 1 ? '' : 's'} · ${CONFIG.themeLabels[store.settings.theme] || 'Classic'}`;
-    }
+  function renderLauncherRecentList(query = '') {
+    const q = query.trim().toLowerCase();
+    const sorted = [...store.persistence.notes].sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
+    const filtered = q
+      ? sorted.filter(n => (n.title || '').toLowerCase().includes(q) || (n.source || '').toLowerCase().includes(q))
+      : sorted;
 
-    const recents = [...store.persistence.notes]
-      .sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0))
-      .slice(0, 4);
-    const wrap = $('launcher-recent-wrap');
     const list = $('launcher-recent-list');
-    wrap.hidden = recents.length === 0;
+    const empty = $('launcher-empty');
     list.innerHTML = '';
+    if (!filtered.length) {
+      empty.textContent = q ? 'No matching saved notes.' : 'No saved notes yet.';
+      empty.hidden = false;
+      return;
+    }
+    empty.hidden = true;
     const dotColors = { 'classic': '#F8F4EA', 'dark-classic': '#000000', 'essential': '#FFFFFF' };
-    recents.forEach(note => {
+    filtered.forEach(note => {
       const li = document.createElement('li');
       const btn = document.createElement('button');
       btn.type = 'button';
@@ -2674,6 +2785,29 @@ ${clone.outerHTML}
       li.append(btn);
       list.append(li);
     });
+  }
+
+  function openWorkspaceLauncher() {
+    const hasDraft = hasNoteContent();
+    const contBtn = $('launch-continue-btn');
+    contBtn.hidden = !hasDraft;
+    if (hasDraft) {
+      const title = store.editor.title.trim() || deriveTitle(store.editor.source);
+      const words = store.editor.source.trim() ? store.editor.source.trim().split(/\s+/).length : 0;
+      const metaParts = [];
+      if (words) metaParts.push(`${words.toLocaleString()} word${words === 1 ? '' : 's'}`);
+      if (store.assets.map.size) metaParts.push(`${store.assets.map.size} image${store.assets.map.size === 1 ? '' : 's'}`);
+      metaParts.push(CONFIG.themeLabels[store.settings.theme] || 'Classic');
+      $('launch-continue-title').textContent = `Continue “${title}”`;
+      $('launch-continue-meta').textContent = metaParts.join(' · ');
+    }
+
+    const dupBtn = $('launch-duplicate-btn');
+    if (dupBtn) dupBtn.hidden = !hasDraft;
+
+    const search = $('launcher-search');
+    if (search) search.value = '';
+    renderLauncherRecentList('');
 
     const binBtn = $('launch-bin-btn');
     const binLen = store.persistence.trash.length;
@@ -2684,7 +2818,7 @@ ${clone.outerHTML}
   }
 
   async function startNewNote() {
-    if (store.persistence.dirty && store.editor.source.trim()) {
+    if (store.persistence.dirty && hasNoteContent()) {
       const choice = await confirmAction({
         title: 'Start a new note?',
         message: 'Your current document has unsaved edits.',
@@ -2695,23 +2829,30 @@ ${clone.outerHTML}
         ]
       });
       if (choice === 'cancel') return;
-      if (choice === 'save') await saveCurrentNote();
+      if (choice === 'save') {
+        const saved = await saveCurrentNote();
+        if (!saved) return;
+      }
     }
+    clearTimeout(draftTimer);
     store.persistence.currentNoteId = null;
     store.editor.title = '';
     store.editor.source = '';
-    store.editor.lastSavedSignature = '\x00\x00' + '0';
     store.persistence.dirty = false;
     dom.docName.value = '';
     dom.ta.value = '';
     store.assets.map.clear();
+    store.editor.lastSavedSignature = currentSignature();
     resetHistory('');
     store.editor.resetPoint = null;
     renderAssetStrip();
     renderNoteList();
+    updateHeaderNoteButtons();
     renderDocument();
-    persistDraft();
+    await persistDraft();
+    setSaveStatus('saved', 'Saved');
     dom.ta.focus();
+    notify('New note ready');
   }
 
   function loadSampleDocument() {
@@ -3025,7 +3166,8 @@ ${clone.outerHTML}
     $('save-btn').addEventListener('click', saveCurrentNote);
     $('new-btn').addEventListener('click', startNewNote);
 
-    // Always-visible workspace header New / Delete / Recent buttons
+    // Always-visible workspace header Save / New / Delete / Recent buttons
+    $('ws-save-btn').addEventListener('click', () => saveCurrentNote({ silent: false }));
     $('ws-new-btn').addEventListener('click', startNewNote);
     $('ws-delete-btn').addEventListener('click', deleteCurrentNote);
     $('ws-recent-btn').addEventListener('click', openWorkspaceLauncher);
@@ -3039,6 +3181,11 @@ ${clone.outerHTML}
       closeDialog('workspace-launcher');
       dom.ta.focus();
     });
+    $('launch-duplicate-btn').addEventListener('click', async () => {
+      closeDialog('workspace-launcher');
+      await duplicateNote();
+    });
+    $('launcher-search').addEventListener('input', e => renderLauncherRecentList(e.target.value));
     $('launch-sample-btn').addEventListener('click', () => {
       closeDialog('workspace-launcher');
       loadSampleDocument();
@@ -3072,6 +3219,7 @@ ${clone.outerHTML}
     dom.docName.addEventListener('input', e => {
       store.editor.title = e.target.value;
       store.persistence.dirty = true;
+      updateHeaderNoteButtons();
       scheduleRender();
       scheduleDraftSave();
     });
@@ -3081,6 +3229,7 @@ ${clone.outerHTML}
       store.persistence.dirty = true;
       clearTimeout(histTimer);
       histTimer = setTimeout(() => pushHistory(store.editor.source), 250);
+      updateHeaderNoteButtons();
       scheduleRender();
       scheduleDraftSave();
     });
@@ -3428,6 +3577,7 @@ ${clone.outerHTML}
     }
 
     await initStorage();
+    updateHeaderNoteButtons();
     renderDocument();
     probeVectorServer();
     initMathJax();

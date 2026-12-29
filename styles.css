@@ -1292,6 +1292,22 @@ kbd {
 .save-status[data-state="saving"] .save-dot { background: var(--accent-soft); }
 .save-status[data-state="error"] .save-dot { background: var(--danger); }
 
+.ws-save-btn {
+  gap: 6px;
+}
+.ws-save-btn[data-state="unsaved"] {
+  border-color: var(--accent-border);
+  color: var(--accent-soft);
+}
+.ws-save-btn[data-state="unsaved"] .save-dot { background: var(--accent); }
+.ws-save-btn[data-state="saving"] .save-dot { background: var(--accent-soft); }
+.ws-save-btn[data-state="error"] {
+  border-color: var(--danger-border);
+  color: var(--danger);
+}
+.ws-save-btn[data-state="error"] .save-dot { background: var(--danger); }
+.ws-save-btn[data-state="saved"] .save-dot { background: var(--ok); }
+
 .engine-pill {
   display: inline-flex;
   align-items: center;
@@ -2366,8 +2382,29 @@ mjx-assistive-mml {
   padding: 2px 22px 14px;
   border-top: 1px solid var(--border-subtle);
 }
-.launcher-recent-label {
-  padding: 12px 0 6px;
+.launcher-recent-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 0 8px;
+}
+.launcher-search {
+  width: 176px;
+  height: 27px;
+  padding: 0 9px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-subtle);
+  background: var(--app-bg);
+  font-size: 11.5px;
+  color: var(--text-primary);
+}
+.launcher-search::placeholder { color: var(--text-subtle); }
+.launcher-search:focus { border-color: var(--accent-border); outline: none; }
+.launcher-empty {
+  margin: 4px 0 6px;
+  font-size: 12.5px;
+  color: var(--text-muted);
 }
 .launcher-recent-list {
   list-style: none;
@@ -2376,6 +2413,8 @@ mjx-assistive-mml {
   display: flex;
   flex-direction: column;
   gap: 3px;
+  max-height: 220px;
+  overflow-y: auto;
 }
 .launcher-recent-item {
   width: 100%;

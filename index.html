@@ -256,11 +256,15 @@ For any real line integral:
       </div>
 
       <div class="ws-head-right">
+        <button class="btn btn-sm ws-save-btn" id="ws-save-btn" type="button" data-state="saved" title="Save note now (Ctrl+S)">
+          <span class="save-dot" aria-hidden="true"></span>
+          <span id="ws-save-label">Saved</span>
+        </button>
         <button class="btn btn-sm" id="ws-new-btn" type="button" title="Start a new note (Ctrl+N)">
           <svg class="ico ico-sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
           <span class="hide-sm">New note</span>
         </button>
-        <button class="btn btn-sm btn-ghost btn-danger" id="ws-delete-btn" type="button" title="Move current note to Recovery Bin">
+        <button class="btn btn-sm btn-ghost btn-danger" id="ws-delete-btn" type="button" title="Nothing to delete — note is empty" disabled>
           <svg class="ico ico-sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14"/></svg>
           <span class="hide-sm">Delete</span>
         </button>
@@ -577,12 +581,17 @@ For any real line integral:
         </button>
       </div>
 
-      <div class="launcher-recent" id="launcher-recent-wrap" hidden>
-        <div class="mono-label launcher-recent-label">Previous work</div>
+      <div class="launcher-recent" id="launcher-recent-wrap">
+        <div class="launcher-recent-head">
+          <span class="mono-label">Recent notes</span>
+          <input type="search" id="launcher-search" class="launcher-search" placeholder="Search recent…" aria-label="Search recent notes">
+        </div>
         <ul class="launcher-recent-list" id="launcher-recent-list"></ul>
+        <p class="launcher-empty" id="launcher-empty" hidden>No saved notes yet.</p>
       </div>
 
       <div class="launcher-foot">
+        <button class="launcher-link" type="button" id="launch-duplicate-btn" hidden>Duplicate note</button>
         <button class="launcher-link" type="button" id="launch-sample-btn">Try sample report</button>
         <button class="launcher-link" type="button" id="launch-bin-btn" hidden>Recovery bin (<span id="launch-bin-count">0</span>)</button>
         <button class="launcher-link" type="button" data-close-dialog="workspace-launcher">Dismiss</button>
