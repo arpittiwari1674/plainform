@@ -3092,10 +3092,22 @@ body.is-resizing {
   color: #B8AF9C;
 }
 #app[data-paper-theme="dark-classic"] #preview-pane .doc-toolbar #export-menu-btn:disabled {
+  background: #141311;
+  border: 1px solid #4A3F28;
+  color: #A39C8A;
+  opacity: 1;
+}
+#app[data-paper-theme="dark-classic"] #preview-pane .doc-toolbar #export-menu-btn:disabled .ico {
+  stroke: #A39C8A;
+}
+#app[data-paper-theme="dark-classic"] #preview-pane .doc-toolbar #export-menu-btn:not(:disabled) {
   background: #C6A86A;
-  border-color: #C6A86A;
+  border: 1px solid #C6A86A;
   color: #000000;
-  opacity: 0.65;
+  opacity: 1;
+}
+#app[data-paper-theme="dark-classic"] #preview-pane .doc-toolbar #export-menu-btn:not(:disabled) .ico {
+  stroke: #000000;
 }
 
 /* Theme 03 — Essential (pure white, academic & printer-friendly) */

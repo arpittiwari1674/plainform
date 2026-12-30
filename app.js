@@ -1563,7 +1563,10 @@ Online subscriptions now represent nearly half of total revenue and carry the hi
     const busy = ['preparing', 'rendering', 'building', 'downloading'].includes(store.exportState.phase);
     if (dom.paperPagesLabel) dom.paperPagesLabel.hidden = empty;
     const emBtn = $('export-menu-btn');
-    if (emBtn) emBtn.disabled = empty || busy;
+    if (emBtn) {
+      emBtn.disabled = empty || busy;
+      emBtn.title = empty ? 'Add some text to export' : 'Export or print document';
+    }
     if (dom.pdfBtn) dom.pdfBtn.disabled = empty || busy;
     ['export-png-btn', 'export-jpg-btn', 'print-btn', 'copy-btn'].forEach(id => {
       const el = $(id);
