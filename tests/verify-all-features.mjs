@@ -2,10 +2,11 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
+import { CHROME_PATH, SHOTS_DIR } from './_env.mjs';
 
-const ART_DIR = 'C:\\Users\\DR ARUN\\.gemini\\antigravity\\brain\\1165f9ea-98ff-4802-b8ed-c466cfb36d7c';
+const ART_DIR = SHOTS_DIR;
 const udir = fs.mkdtempSync(path.join(os.tmpdir(), 'pf-vall-'));
-const br = spawn('C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe', [
+const br = spawn(CHROME_PATH, [
   '--headless=new', '--remote-debugging-port=9487', `--user-data-dir=${udir}`,
   '--disable-gpu', '--window-size=1280,900', 'about:blank'
 ], { stdio: 'ignore' });

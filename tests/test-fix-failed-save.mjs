@@ -2,9 +2,10 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
+import { CHROME_PATH } from './_env.mjs';
 
 const udir = fs.mkdtempSync(path.join(os.tmpdir(), 'pf-tfsave-'));
-const br = spawn('C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe', [
+const br = spawn(CHROME_PATH, [
   '--headless=new', '--remote-debugging-port=9483', `--user-data-dir=${udir}`,
   '--disable-gpu', '--window-size=1440,900', 'about:blank'
 ], { stdio: 'ignore' });
@@ -145,7 +146,7 @@ try {
       if (this.name === 'notes') throw new DOMException('QuotaExceededError', 'QuotaExceededError');
       return window.__origPut.call(this, val, key);
     };
-    document.getElementById('rail-bin-btn').click();
+    document.getElementById('rail-tab-bin').click();
   })()`);
   await new Promise(r => setTimeout(r, 150));
   await ev(`document.querySelector('#bin-list .bin-act-btn')?.click(); true;`);

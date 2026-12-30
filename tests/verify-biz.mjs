@@ -2,10 +2,11 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
+import { CHROME_PATH } from './_env.mjs';
 
 const OUT_DIR = path.join(import.meta.dirname, 'out');
 const udir = fs.mkdtempSync(path.join(os.tmpdir(), 'pf-biz-'));
-const br = spawn('C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe', [
+const br = spawn(CHROME_PATH, [
   '--headless=new', '--remote-debugging-port=9491', `--user-data-dir=${udir}`,
   '--disable-gpu', '--window-size=1440,900', 'about:blank'
 ], { stdio: 'ignore' });

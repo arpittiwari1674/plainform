@@ -3,9 +3,11 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
 
-const ART = 'C:\\Users\\DR ARUN\\.gemini\\antigravity\\brain\\1165f9ea-98ff-4802-b8ed-c466cfb36d7c';
+import { CHROME_PATH, SHOTS_DIR } from './_env.mjs';
+
+const ART = SHOTS_DIR;
 const udir = fs.mkdtempSync(path.join(os.tmpdir(), 'pf-final-'));
-const br = spawn('C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe', [
+const br = spawn(CHROME_PATH, [
   '--headless=new', '--remote-debugging-port=9491', `--user-data-dir=${udir}`,
   '--disable-gpu', '--window-size=1920,1000', 'about:blank'
 ], { stdio: 'ignore' });
@@ -55,7 +57,7 @@ try {
   }
   await new Promise(r => setTimeout(r, 600));
 
-  // 1. Restored original landing page with exact Study, your way. copy
+  // 1. Current original landing page copy
   const land = await ev(`({
     hasStory: Boolean(document.getElementById('story-section')),
     hasClose: Boolean(document.querySelector('.cover-end')),
@@ -65,29 +67,32 @@ try {
     btn2: document.querySelector('[data-enter="sample"]')?.textContent.trim(),
     overflow: document.getElementById('cover').scrollWidth > window.innerWidth + 1
   })`);
-  check('Restored landing page keeps Study, your way. & original sections',
-    land.hasStory && land.hasClose && land.h1 === 'Study, your way.' &&
-    land.lead === 'Organise, edit and export your study notes in one place.' &&
-    land.btn1 === 'Open notes' && land.btn2 === 'Try a sample' && !land.overflow,
+  check('Current original landing page text & sections intact',
+    land.hasStory && land.hasClose && land.h1 === 'Nothing lost. Everything refined.' &&
+    land.lead === 'Turn copied AI responses into calm, organized documents — headings, tables, charts, images, and equations kept intact.' &&
+    land.btn1 === 'Open workspace' && land.btn2 === 'Open with sample' && !land.overflow,
     JSON.stringify(land)
   );
   await send('Page.captureScreenshot', { format: 'png' }).then(s => fs.writeFileSync(path.join(ART, 'final-landing-1920.png'), Buffer.from(s.result.data, 'base64')));
 
-  // 2. ChatGPT-style entry with NO notes (desktop 1920px): NO popup, blank editor focused, sidebar OPEN, NO file created yet!
+  // 2. Entry with NO notes (desktop 1920px): NO popup, blank editor focused, sidebar CLOSED by default, NO file created yet!
   await ev(`document.querySelector('[data-enter]:not([data-enter="sample"])').click(); true;`);
   await new Promise(r => setTimeout(r, 400));
   const entry = await ev(`({
     noLauncher: !document.getElementById('workspace-launcher'),
-    noFolderScreen: !document.getElementById('folder-view'),
-    railOpen: document.getElementById('notes-rail').classList.contains('is-open'),
+    hasFolderPage: Boolean(document.getElementById('folder-view')) && document.getElementById('folder-view').hidden,
+    railClosed: !document.getElementById('notes-rail').classList.contains('is-open'),
     editorVal: document.getElementById('in').value,
     editorFocused: document.activeElement?.id === 'in',
     noteCount: document.getElementById('note-count').textContent
   })`);
-  check('Desktop Open notes: no popup, blank editor focused, sidebar open, 0 files created',
-    entry.noLauncher && entry.noFolderScreen && entry.railOpen && entry.editorVal === '' && entry.editorFocused && entry.noteCount === '0',
+  check('Desktop Open workspace: no popup, blank editor focused, sidebar closed by default, 0 files created',
+    entry.noLauncher && entry.hasFolderPage && entry.railClosed && entry.editorVal === '' && entry.editorFocused && entry.noteCount === '0',
     JSON.stringify(entry)
   );
+  // Open sidebar for folder / note checks
+  await ev(`document.getElementById('rail-toggle-btn').click(); true;`);
+  await new Promise(r => setTimeout(r, 200));
 
   // 3. Create 2 folders & test "+" on FILES heading and "+" on folder row
   await ev(`document.getElementById('sidebar-new-folder-btn').click(); true;`);
@@ -112,16 +117,16 @@ try {
   await ev(`(() => { const ta = document.getElementById('in'); ta.value = '# Newer Unfiled\\n\\nMost recent note.'; ta.dispatchEvent(new Event('input')); })()`);
   await new Promise(r => setTimeout(r, 700));
 
-  // Verify clicking Maths folder collapses/expands its files right underneath (dropdown!)
+  // Verify clicking Maths folder arrow collapses/expands its files right underneath (without opening folder page!)
   const expandedBefore = await ev(`document.getElementById('note-list').textContent.includes('Calculus Notes')`);
-  await ev(`document.querySelector('[data-folder-id] .tree-label-btn').click(); true;`);
+  await ev(`document.querySelector('[data-folder-id] .tree-chev').click(); true;`);
   await new Promise(r => setTimeout(r, 320));
   const afterCollapse = await ev(`document.getElementById('note-list').textContent.includes('Calculus Notes')`);
-  await ev(`document.querySelector('[data-folder-id] .tree-label-btn').click(); true;`);
+  await ev(`document.querySelector('[data-folder-id] .tree-chev').click(); true;`);
   await new Promise(r => setTimeout(r, 320));
   const afterExpand = await ev(`document.getElementById('note-list').textContent.includes('Calculus Notes')`);
-  check('Clicking folder toggles dropdown files inline (no separate screen)',
-    expandedBefore && !afterCollapse && afterExpand,
+  check('Clicking folder arrow toggles dropdown files inline (folder page stays hidden)',
+    expandedBefore && !afterCollapse && afterExpand && await ev(`document.getElementById('folder-view').hidden`),
     JSON.stringify({ expandedBefore, afterCollapse, afterExpand })
   );
 
@@ -166,11 +171,13 @@ try {
   await new Promise(r => setTimeout(r, 150));
   await ev(`document.querySelector('[data-enter]:not([data-enter="sample"])').click(); true;`);
   await new Promise(r => setTimeout(r, 450));
+  await ev(`document.getElementById('rail-toggle-btn').click(); true;`);
+  await new Promise(r => setTimeout(r, 150));
   const afterEntryDraft = await ev(`({
     editorBlank: document.getElementById('in').value === '',
     draftInSidebar: document.getElementById('note-list').textContent.includes('Unsaved Draft Saved On Entry')
   })`);
-  check('Open notes saves unsaved draft into sidebar before opening blank note',
+  check('Open workspace saves unsaved draft into sidebar before opening blank note',
     afterEntryDraft.editorBlank && afterEntryDraft.draftInSidebar,
     JSON.stringify(afterEntryDraft)
   );

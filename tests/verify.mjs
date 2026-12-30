@@ -8,6 +8,7 @@ import path from 'node:path';
 import os from 'node:os';
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { CHROME_PATH } from './_env.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(__dirname, '..');
@@ -16,10 +17,7 @@ fs.mkdirSync(OUT_DIR, { recursive: true });
 
 const PORT = 4179;
 const BASE_URL = `http://127.0.0.1:${PORT}`;
-const CHROME = [
-  'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe',
-  'C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe'
-].find(p => fs.existsSync(p));
+const CHROME = fs.existsSync(CHROME_PATH) ? CHROME_PATH : '';
 
 if (!CHROME) throw new Error('No Chrome/Edge found.');
 
