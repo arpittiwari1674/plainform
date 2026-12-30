@@ -165,34 +165,30 @@ For any real line integral:
         </div>
       </section>
 
-      <section class="themes-strip" id="themes-strip" aria-label="Five paper themes">
+      <section class="themes-strip" id="themes-strip" aria-label="Paper themes">
         <div class="themes-strip-head">
-          <div>
-            <span class="mono-label">Paper Themes</span>
-            <h2>Five surfaces. One calm dark workspace.</h2>
-          </div>
-          <p>Switch only the page you write on — click any paper below to preview it live.</p>
+          <span class="mono-label">Paper themes</span>
         </div>
-        <div class="themes-strip-grid" id="hero-theme-picker">
-          <button type="button" class="theme-chip is-on" data-pick-theme="classic">
+        <div class="themes-strip-grid" id="hero-theme-picker" role="group" aria-label="Preview paper themes">
+          <button type="button" class="theme-chip is-on" data-pick-theme="classic" aria-pressed="true">
             <span class="theme-chip-swatch" style="background:#F8F4EA;border-color:#DDD5C3"></span>
-            <span class="theme-chip-txt"><strong>Classic</strong><small>Warm ivory</small></span>
+            <span class="theme-chip-name">Classic</span>
           </button>
-          <button type="button" class="theme-chip" data-pick-theme="dark-classic">
+          <button type="button" class="theme-chip" data-pick-theme="dark-classic" aria-pressed="false">
             <span class="theme-chip-swatch" style="background:#000000;border-color:#6B5A36"></span>
-            <span class="theme-chip-txt"><strong>Dark Classic</strong><small>Black &amp; gold</small></span>
+            <span class="theme-chip-name">Dark Classic</span>
           </button>
-          <button type="button" class="theme-chip" data-pick-theme="essential">
+          <button type="button" class="theme-chip" data-pick-theme="essential" aria-pressed="false">
             <span class="theme-chip-swatch" style="background:#FFFFFF;border-color:#CCCCCC"></span>
-            <span class="theme-chip-txt"><strong>Essential</strong><small>Crisp white</small></span>
+            <span class="theme-chip-name">Essential</span>
           </button>
-          <button type="button" class="theme-chip" data-pick-theme="sepia">
+          <button type="button" class="theme-chip" data-pick-theme="sepia" aria-pressed="false">
             <span class="theme-chip-swatch" style="background:#F3E7CE;border-color:#D6C29C"></span>
-            <span class="theme-chip-txt"><strong>Sepia</strong><small>Soft parchment</small></span>
+            <span class="theme-chip-name">Sepia</span>
           </button>
-          <button type="button" class="theme-chip" data-pick-theme="sage">
+          <button type="button" class="theme-chip" data-pick-theme="sage" aria-pressed="false">
             <span class="theme-chip-swatch" style="background:#EDF3EC;border-color:#C5D6C3"></span>
-            <span class="theme-chip-txt"><strong>Sage</strong><small>Botanical green</small></span>
+            <span class="theme-chip-name">Sage</span>
           </button>
         </div>
       </section>

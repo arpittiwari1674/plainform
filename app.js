@@ -5096,7 +5096,11 @@ ${clone.outerHTML}
       btn.addEventListener('click', () => {
         const theme = btn.dataset.pickTheme;
         if (!CONFIG.themes.includes(theme)) return;
-        document.querySelectorAll('[data-pick-theme]').forEach(b => b.classList.toggle('is-on', b === btn));
+        document.querySelectorAll('[data-pick-theme]').forEach(b => {
+          const active = b === btn;
+          b.classList.toggle('is-on', active);
+          b.setAttribute('aria-pressed', String(active));
+        });
         const docLayer = document.querySelector('.t-doc');
         if (docLayer) {
           docLayer.dataset.demoTheme = theme;
