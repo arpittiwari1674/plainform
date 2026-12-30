@@ -61,11 +61,11 @@
 
   function buildSampleCharts(theme = 'classic') {
     const isDark = theme === 'dark-classic';
-    const bg = isDark ? '#0B0B0D' : theme === 'essential' ? '#FFFFFF' : '#FBF8F1';
-    const border = isDark ? '#2B2B30' : theme === 'essential' ? '#E2E2E6' : '#E0D8C8';
-    const fg = isDark ? '#F2F2F2' : '#18181B';
-    const muted = isDark ? '#9A9AA2' : '#64646B';
-    const grid = isDark ? '#242429' : '#E6E2D8';
+    const bg = isDark ? '#27272C' : theme === 'essential' ? '#FFFFFF' : '#FBF8F1';
+    const border = isDark ? '#3E3E46' : theme === 'essential' ? '#E2E2E6' : '#E0D8C8';
+    const fg = isDark ? '#E8E6E1' : '#18181B';
+    const muted = isDark ? '#B4B2AD' : '#64646B';
+    const grid = isDark ? '#34343A' : '#E6E2D8';
     const primary = isDark ? '#C6A86B' : theme === 'essential' ? '#18181B' : '#8A6F3B';
     const secondary = isDark ? '#5C6F84' : theme === 'essential' ? '#71717A' : '#5E748A';
     const positive = isDark ? '#7FA88D' : '#4C7A5B';
@@ -1516,7 +1516,7 @@ Online subscriptions now represent nearly half of total revenue and carry the hi
 
     // Print page background CSS var
     const bgMap = {
-      'classic': '#F8F4EA', 'dark-classic': '#000000', 'essential': '#FFFFFF',
+      'classic': '#F8F4EA', 'dark-classic': '#1E1E22', 'essential': '#FFFFFF',
       'sepia': '#F3E7CE', 'graph': '#F9FBFC', 'sage': '#EDF3EC'
     };
     document.documentElement.style.setProperty('--print-page-bg', bgMap[store.settings.theme] || '#FFFFFF');
@@ -1751,7 +1751,7 @@ Online subscriptions now represent nearly half of total revenue and carry the hi
     const theme = store.settings.theme;
     const palettes = {
       'classic': { bg: '#F8F4EA', ink: '#24211C' },
-      'dark-classic': { bg: '#000000', ink: '#F2F2F2' },
+      'dark-classic': { bg: '#1E1E22', ink: '#E8E6E1' },
       'essential': { bg: '#FFFFFF', ink: '#111111' },
       'sepia': { bg: '#F3E7CE', ink: '#2F2418' },
       'graph': { bg: '#F9FBFC', ink: '#18222C' },
@@ -1898,6 +1898,9 @@ ${clone.outerHTML}
         padding:${padY}px ${padX}px ${Math.max(12, padY - 6)}px ${padX}px;
         background-color:${bg};color:${ink};font-size:${store.settings.fontSize}px;
       `;
+      if (store.settings.theme === 'dark-classic') {
+        sheet.style.border = '1px solid #34343A';
+      }
       if (store.settings.theme === 'graph') {
         sheet.style.backgroundImage = 'linear-gradient(to right, rgba(45, 95, 138, 0.095) 1px, transparent 1px), linear-gradient(to bottom, rgba(45, 95, 138, 0.095) 1px, transparent 1px)';
         sheet.style.backgroundSize = '20px 20px';
@@ -4540,7 +4543,7 @@ ${clone.outerHTML}
     }
     empty.hidden = true;
     const dotColors = {
-      'classic': '#F8F4EA', 'dark-classic': '#000000', 'essential': '#FFFFFF',
+      'classic': '#F8F4EA', 'dark-classic': '#1E1E22', 'essential': '#FFFFFF',
       'sepia': '#F3E7CE', 'graph': '#F9FBFC', 'sage': '#EDF3EC'
     };
     filtered.forEach(note => {
@@ -5008,8 +5011,8 @@ ${clone.outerHTML}
             <strong>Classic</strong><span>Warm ivory</span>
             <div class="stage-theme-lines"><i></i><i></i></div>
           </div>
-          <div class="stage-theme-card" style="background:#000000;color:#F2F2F2;border:1px solid #343434">
-            <strong>Dark Classic</strong><span>Pure black</span>
+          <div class="stage-theme-card" style="background:#1E1E22;color:#E8E6E1;border:1px solid #34343A">
+            <strong>Dark Classic</strong><span>Soft charcoal</span>
             <div class="stage-theme-lines"><i></i><i></i></div>
           </div>
           <div class="stage-theme-card" style="background:#FFFFFF;color:#111111;border:1px solid #CCCCCC">
@@ -5468,8 +5471,36 @@ ${clone.outerHTML}
     });
     $('export-png-btn').addEventListener('click', () => exportImages('png'));
     $('export-jpg-btn').addEventListener('click', () => exportImages('jpeg'));
-    $('print-btn').addEventListener('click', () => {
+    $('print-btn').addEventListener('click', async () => {
       if (!store.editor.source.trim()) return notify('Nothing to print yet.');
+      if (store.settings.theme === 'dark-classic') {
+        closeAllPopovers();
+        const choice = await confirmAction({
+          title: 'Print on a light page?',
+          message: 'Dark Classic uses a dark page background (#1E1E22). Switch to a light page just for this print to save ink?',
+          buttons: [
+            { label: 'Cancel', value: 'cancel' },
+            { label: 'Keep Dark Classic', value: 'dark' },
+            { label: 'Print light', value: 'light', variant: 'btn-accent' }
+          ]
+        });
+        if (choice === 'cancel') return;
+        if (choice === 'light') {
+          const prevClass = dom.out.className;
+          const prevPrintBg = document.documentElement.style.getPropertyValue('--print-page-bg');
+          dom.out.className = 'paper essential';
+          document.documentElement.style.setProperty('--print-page-bg', '#FFFFFF');
+          const restore = () => {
+            dom.out.className = prevClass;
+            document.documentElement.style.setProperty('--print-page-bg', prevPrintBg || '#1E1E22');
+            window.removeEventListener('afterprint', restore);
+          };
+          window.addEventListener('afterprint', restore);
+          setTimeout(restore, 4000);
+          window.print();
+          return;
+        }
+      }
       window.print();
     });
     $('copy-btn').addEventListener('click', async () => {

@@ -919,14 +919,15 @@ kbd {
 }
 
 /* Hero Demo Live Theme Swapping */
-.t-doc[data-demo-theme="dark-classic"] { background: #000000; color: #F2F2F2; }
-.t-doc[data-demo-theme="dark-classic"] .t-head { background: #000000; color: #C6A86B; border-bottom-color: #2E2E2E; }
-.t-doc[data-demo-theme="dark-classic"] .t-doc-kicker { color: #C6A86B; }
-.t-doc[data-demo-theme="dark-classic"] h3 { color: #FFFFFF; }
-.t-doc[data-demo-theme="dark-classic"] p { color: #D8D8D8; }
-.t-doc[data-demo-theme="dark-classic"] .t-eq-box { background: #0D0D0D; border-color: #343434; color: #FFFFFF; }
-.t-doc[data-demo-theme="dark-classic"] th, .t-doc[data-demo-theme="dark-classic"] td { border-color: #2E2E2E; color: #EAEAEA; }
-.t-doc[data-demo-theme="dark-classic"] .t-doc-foot { color: #9A9A9A; border-top-color: #2E2E2E; }
+.t-doc[data-demo-theme="dark-classic"] { background: #1E1E22; color: #E8E6E1; box-shadow: 0 0 0 1px #34343A inset; }
+.t-doc[data-demo-theme="dark-classic"] .t-head { background: #1E1E22; color: #E4CFA0; border-bottom-color: #34343A; }
+.t-doc[data-demo-theme="dark-classic"] .t-doc-kicker { color: #E4CFA0; }
+.t-doc[data-demo-theme="dark-classic"] h3 { color: #F4F2EE; }
+.t-doc[data-demo-theme="dark-classic"] p { color: #E8E6E1; }
+.t-doc[data-demo-theme="dark-classic"] .t-eq-box { background: #27272C; border-color: #3E3E46; color: #F4F2EE; }
+.t-doc[data-demo-theme="dark-classic"] th { background: #27272C; border-color: #3E3E46; color: #F4F2EE; }
+.t-doc[data-demo-theme="dark-classic"] td { background: #27272C; border-color: #3E3E46; color: #E8E6E1; }
+.t-doc[data-demo-theme="dark-classic"] .t-doc-foot { color: #B4B2AD; border-top-color: #34343A; }
 
 .t-doc[data-demo-theme="essential"] { background: #FFFFFF; color: #111111; }
 .t-doc[data-demo-theme="essential"] .t-head { background: #FFFFFF; color: #444444; border-bottom-color: #D4D4D4; }
@@ -2904,19 +2905,70 @@ body.is-resizing {
   --p-box-ex: #6B6150;
 }
 
-/* Theme 02 — Dark Classic (TRUE pure black #000000) */
+/* Theme 02 — Dark Classic (soft charcoal #1E1E22 on #0B0B0D app chrome) */
 .paper.dark-classic {
-  --p-bg: #000000;
-  --p-ink: #F2F2F2;
-  --p-heading: #FFFFFF;
-  --p-muted: #A6A6A6;
-  --p-rule: #343434;
-  --p-surface: #111111;
+  --p-bg: #1E1E22;
+  --p-ink: #E8E6E1;
+  --p-heading: #F4F2EE;
+  --p-muted: #B4B2AD;
+  --p-rule: #3E3E46;
+  --p-surface: #27272C;
   --p-accent: #C6A86B;
-  --p-accent-bg: #0D0D0D;
+  --p-accent-bg: #27272C;
   --p-box-def: #C6A86B;
-  --p-box-thm: #DCDCDC;
-  --p-box-ex: #6E6E6E;
+  --p-box-thm: #DCDAD4;
+  --p-box-ex: #9B9891;
+  background-color: #1E1E22;
+  border: 1px solid #34343A;
+}
+.paper.dark-classic h1,
+.paper.dark-classic h2,
+.paper.dark-classic h3,
+.paper.dark-classic h4 {
+  color: #F4F2EE;
+}
+.paper.dark-classic a {
+  color: #E4CFA0;
+  text-decoration-color: rgba(228, 207, 160, 0.55);
+}
+.paper.dark-classic a:hover {
+  color: #F2E2BD;
+}
+.paper.dark-classic .paper-empty h3 { color: #F4F2EE; }
+.paper.dark-classic .paper-empty p { color: #B4B2AD; }
+.paper.dark-classic table {
+  background: #27272C;
+  border: 1px solid #3E3E46;
+}
+.paper.dark-classic th {
+  background: #27272C;
+  color: #F4F2EE;
+  border-color: #3E3E46;
+}
+.paper.dark-classic td {
+  background: #27272C;
+  color: #E8E6E1;
+  border-color: #3E3E46;
+}
+.paper.dark-classic pre,
+.paper.dark-classic code {
+  background: #27272C;
+  color: #E8E6E1;
+  border: 1px solid #3E3E46;
+}
+.paper.dark-classic pre code {
+  border: 0;
+  background: transparent;
+}
+.paper.dark-classic blockquote {
+  background: #27272C;
+  color: #E8E6E1;
+  border: 1px solid #3E3E46;
+  border-left: 3px solid #C6A86B;
+}
+.paper.dark-classic .math-block,
+.paper.dark-classic .mjx-container {
+  color: #F4F2EE;
 }
 
 /* Theme 03 — Essential (pure white, academic & printer-friendly) */
