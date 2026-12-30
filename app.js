@@ -433,8 +433,8 @@ Online subscriptions now represent nearly half of total revenue and carry the hi
       const raw = localStorage.getItem(CONFIG.prefKey) || localStorage.getItem(CONFIG.legacyPrefsKey);
       if (!raw) return;
       const p = JSON.parse(raw);
-      if (CONFIG.themes.includes(p.theme)) store.settings.theme = p.theme;
-      else store.settings.theme = 'classic';
+      // Every new session/blank page always starts in Classic; saved notes keep their own documentTheme.
+      store.settings.theme = 'classic';
       if (typeof p.fontSize === 'number' && p.fontSize >= CONFIG.fontMin && p.fontSize <= CONFIG.fontMax) {
         store.settings.fontSize = p.fontSize;
       }
@@ -461,7 +461,6 @@ Online subscriptions now represent nearly half of total revenue and carry the hi
   function savePrefs() {
     try {
       localStorage.setItem(CONFIG.prefKey, JSON.stringify({
-        theme: store.settings.theme,
         fontSize: store.settings.fontSize,
         pageSize: store.settings.pageSize,
         orientation: store.settings.orientation,
@@ -4078,7 +4077,7 @@ ${clone.outerHTML}
     store.editor.source = note.source || '';
     dom.docName.value = store.editor.title;
     dom.ta.value = store.editor.source;
-    if (CONFIG.themes.includes(note.documentTheme)) store.settings.theme = note.documentTheme;
+    store.settings.theme = CONFIG.themes.includes(note.documentTheme) ? note.documentTheme : 'classic';
     if (typeof note.fontSize === 'number') store.settings.fontSize = note.fontSize;
     if (CONFIG.pageSizes[note.pageSize]) store.settings.pageSize = note.pageSize;
     if (note.orientation === 'portrait' || note.orientation === 'landscape') store.settings.orientation = note.orientation;
@@ -4087,6 +4086,7 @@ ${clone.outerHTML}
     store.persistence.dirty = false;
     resetHistory(store.editor.source);
     store.editor.resetPoint = { title: store.editor.title, source: store.editor.source, assets: serializeAssets() };
+    applyDocumentAppearance();
     renderNoteList();
     updateHeaderNoteButtons();
     renderDocument();
@@ -4658,7 +4658,7 @@ ${clone.outerHTML}
       source: '',
       createdAt: now,
       updatedAt: now,
-      documentTheme: store.settings.theme,
+      documentTheme: 'classic',
       fontSize: store.settings.fontSize,
       pageSize: store.settings.pageSize,
       orientation: store.settings.orientation,
@@ -4679,6 +4679,7 @@ ${clone.outerHTML}
     store.persistence.notes = [note, ...store.persistence.notes];
     if (store.persistence.activeFolderId) closeFolderView();
     store.persistence.currentNoteId = note.id;
+    store.settings.theme = 'classic';
     store.editor.title = title;
     store.editor.titleLocked = false;
     store.editor.source = '';
@@ -4689,6 +4690,7 @@ ${clone.outerHTML}
     store.editor.lastSavedSignature = currentSignature();
     resetHistory('');
     store.editor.resetPoint = { title, source: '', assets: [] };
+    applyDocumentAppearance();
     renderAssetStrip();
     renderNoteList();
     if (store.ui.railTab === 'recent') renderRecentList();
@@ -4746,6 +4748,18 @@ ${clone.outerHTML}
   function setDocumentTheme(theme) {
     if (!CONFIG.themes.includes(theme)) return;
     store.settings.theme = theme;
+    // Affect the current note only — never overwrite the Classic default for new blank pages
+    if (store.persistence.currentNoteId) {
+      const curId = store.persistence.currentNoteId;
+      const existing = store.persistence.notes.find(n => n.id === curId);
+      if (existing) {
+        const updated = { ...existing, documentTheme: theme };
+        store.persistence.notes = store.persistence.notes.map(n => n.id === curId ? updated : n);
+        if (store.persistence.storageMode === 'indexeddb') {
+          idbOp('notes', 'readwrite', os => os.put(updated)).catch(() => {});
+        }
+      }
+    }
     // Re-tint built-in sample charts seamlessly so they match Classic / Dark Classic / Essential
     if (store.assets.map.has('img_sample_rev') || store.assets.map.has('img_sample_growth') || store.assets.map.has('img_sample_mix')) {
       buildSampleCharts(theme).forEach(a => {
@@ -4756,7 +4770,6 @@ ${clone.outerHTML}
     } else {
       applyDocumentAppearance();
     }
-    savePrefs();
   }
 
   function setFontSize(size) {
@@ -4894,6 +4907,7 @@ ${clone.outerHTML}
     store.editor.pendingFolderId = null;
     store.persistence.activeFolderId = null;
     store.persistence.currentNoteId = null;
+    store.settings.theme = 'classic';
     store.editor.title = '';
     store.editor.titleLocked = false;
     store.editor.source = '';
@@ -4904,6 +4918,7 @@ ${clone.outerHTML}
     store.assets.map.clear();
     store.editor.lastSavedSignature = currentSignature();
     resetHistory('');
+    applyDocumentAppearance();
     renderAssetStrip();
     setRailTab('notes');
     renderNoteList();
