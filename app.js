@@ -2453,6 +2453,10 @@ ${clone.outerHTML}
     }
   }
 
+  let activeRenameCount = 0;
+  let pendingListRender = false;
+  let pendingRecentRender = false;
+
   async function renameNoteById(id, rawName) {
     const trimmed = String(rawName || '').trim().slice(0, 120);
     if (!trimmed) return false; // empty keeps old name
@@ -2479,6 +2483,8 @@ ${clone.outerHTML}
       setSaveStatus('saved', 'Saved');
     }
     renderNoteList();
+    if (store.ui.railTab === 'recent') renderRecentList();
+    if (store.persistence.activeFolderId) openFolderView(store.persistence.activeFolderId);
     notify(`Renamed to “${trimmed}”.`);
     return true;
   }
@@ -2486,6 +2492,11 @@ ${clone.outerHTML}
   function beginInlineRename(targetEl, currentName, onCommit) {
     if (!targetEl || targetEl.dataset.renaming === '1') return;
     targetEl.dataset.renaming = '1';
+    activeRenameCount++;
+    const dragHost = targetEl.closest('[draggable="true"]');
+    const prevDraggable = dragHost ? dragHost.draggable : false;
+    if (dragHost) dragHost.draggable = false;
+
     const input = document.createElement('input');
     input.type = 'text';
     input.className = 'inline-rename-input is-win';
@@ -2495,20 +2506,32 @@ ${clone.outerHTML}
     const prevDisplay = targetEl.style.display;
     targetEl.style.display = 'none';
     targetEl.parentNode.insertBefore(input, targetEl);
-    requestAnimationFrame(() => {
-      input.focus();
+
+    const selectAll = () => {
+      if (!input.isConnected) return;
+      input.focus({ preventScroll: true });
       input.setSelectionRange(0, input.value.length);
-    });
+    };
+    setTimeout(selectAll, 0);
+    requestAnimationFrame(selectAll);
 
     let finished = false;
-    const finish = save => {
+    const finish = async save => {
       if (finished) return;
       finished = true;
       const val = input.value.trim();
       input.remove();
       targetEl.style.display = prevDisplay;
       delete targetEl.dataset.renaming;
-      if (save && val && val !== currentName) onCommit(val);
+      if (dragHost) dragHost.draggable = prevDraggable;
+      activeRenameCount = Math.max(0, activeRenameCount - 1);
+      if (save && val && val !== currentName) {
+        await onCommit(val);
+      }
+      if (activeRenameCount === 0) {
+        if (pendingListRender) { pendingListRender = false; renderNoteList(); }
+        if (pendingRecentRender) { pendingRecentRender = false; renderRecentList(); }
+      }
     };
     input.addEventListener('keydown', e => {
       e.stopPropagation();
@@ -2516,8 +2539,9 @@ ${clone.outerHTML}
       else if (e.key === 'Escape') { e.preventDefault(); finish(false); }
     });
     input.addEventListener('blur', () => finish(true));
-    input.addEventListener('click', e => e.stopPropagation());
-    input.addEventListener('dblclick', e => e.stopPropagation());
+    ['mousedown', 'pointerdown', 'mouseup', 'click', 'dblclick'].forEach(ev =>
+      input.addEventListener(ev, e => e.stopPropagation())
+    );
   }
 
   /* Inline Explorer SVG Icons */
@@ -3408,6 +3432,10 @@ ${clone.outerHTML}
   }
 
   function renderNoteList() {
+    if (activeRenameCount > 0 && dom.noteList.querySelector('.inline-rename-input')) {
+      pendingListRender = true;
+      return;
+    }
     const q = store.persistence.searchQuery.trim().toLowerCase();
     if (dom.noteCount) dom.noteCount.textContent = String(store.persistence.notes.length);
     if (dom.binCount) dom.binCount.textContent = String(store.persistence.trash.length);
@@ -3509,17 +3537,24 @@ ${clone.outerHTML}
       openBtn.append(title);
 
       let clickTimer = null;
-      const startRename = () => beginInlineRename(title, note.title || 'Untitled document', next => renameNoteById(note.id, next));
-      openBtn.addEventListener('click', () => {
+      const startRename = () => {
         clearTimeout(clickTimer);
-        clickTimer = setTimeout(() => { openSavedNote(note.id); }, 210);
+        beginInlineRename(title, note.title || 'Untitled document', next => renameNoteById(note.id, next));
+      };
+      openBtn.addEventListener('click', e => {
+        if (title.dataset.renaming === '1' || e.detail >= 2) { clearTimeout(clickTimer); return; }
+        clearTimeout(clickTimer);
+        clickTimer = setTimeout(() => {
+          if (title.dataset.renaming === '1') return;
+          openSavedNote(note.id);
+        }, 220);
       });
-      title.addEventListener('dblclick', e => {
+      openBtn.addEventListener('dblclick', e => {
         e.preventDefault(); e.stopPropagation();
-        clearTimeout(clickTimer);
         startRename();
       });
       openBtn.addEventListener('keydown', e => {
+        if (title.dataset.renaming === '1') return;
         if (e.key === 'F2') { e.preventDefault(); startRename(); }
       });
 
@@ -3617,17 +3652,24 @@ ${clone.outerHTML}
         fBtn.append(fname);
 
         let fClickTimer = null;
-        const startFolderRename = () => beginInlineRename(fname, folder.name, next => renameFolderById(folder.id, next));
-        fBtn.addEventListener('click', () => {
+        const startFolderRename = () => {
           clearTimeout(fClickTimer);
-          fClickTimer = setTimeout(() => toggleFolderOpen(folder.id), 210);
+          beginInlineRename(fname, folder.name, next => renameFolderById(folder.id, next));
+        };
+        fBtn.addEventListener('click', e => {
+          if (fname.dataset.renaming === '1' || e.detail >= 2) { clearTimeout(fClickTimer); return; }
+          clearTimeout(fClickTimer);
+          fClickTimer = setTimeout(() => {
+            if (fname.dataset.renaming === '1') return;
+            toggleFolderOpen(folder.id);
+          }, 220);
         });
-        fname.addEventListener('dblclick', e => {
+        fBtn.addEventListener('dblclick', e => {
           e.preventDefault(); e.stopPropagation();
-          clearTimeout(fClickTimer);
           startFolderRename();
         });
         fBtn.addEventListener('keydown', e => {
+          if (fname.dataset.renaming === '1') return;
           if (e.key === 'F2') { e.preventDefault(); startFolderRename(); }
         });
 
@@ -3931,6 +3973,10 @@ ${clone.outerHTML}
   function renderRecentList() {
     const el = $('recent-list');
     if (!el) return;
+    if (activeRenameCount > 0 && el.querySelector('.inline-rename-input')) {
+      pendingRecentRender = true;
+      return;
+    }
     const q = store.persistence.searchQuery.trim().toLowerCase();
     const sorted = [...store.persistence.notes].sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
     const filtered = q
@@ -3964,17 +4010,27 @@ ${clone.outerHTML}
       title.className = 'rc-title';
       title.textContent = note.title || 'Untitled document';
       title.title = `${title.textContent} (double-click or F2 to rename)`;
-      title.addEventListener('dblclick', e => {
-        e.stopPropagation();
-        beginInlineRename(title, note.title || 'Untitled document', next => renameNoteById(note.id, next));
-      });
       openBtn.append(title);
-      openBtn.addEventListener('click', () => openSavedNote(note.id));
+      let rcTimer = null;
+      const startRcRename = () => {
+        clearTimeout(rcTimer);
+        beginInlineRename(title, note.title || 'Untitled document', next => renameNoteById(note.id, next));
+      };
+      openBtn.addEventListener('click', e => {
+        if (title.dataset.renaming === '1' || e.detail >= 2) { clearTimeout(rcTimer); return; }
+        clearTimeout(rcTimer);
+        rcTimer = setTimeout(() => {
+          if (title.dataset.renaming === '1') return;
+          openSavedNote(note.id);
+        }, 220);
+      });
+      openBtn.addEventListener('dblclick', e => {
+        e.preventDefault(); e.stopPropagation();
+        startRcRename();
+      });
       openBtn.addEventListener('keydown', e => {
-        if (e.key === 'F2') {
-          e.preventDefault();
-          beginInlineRename(title, note.title || 'Untitled document', next => renameNoteById(note.id, next));
-        }
+        if (title.dataset.renaming === '1') return;
+        if (e.key === 'F2') { e.preventDefault(); startRcRename(); }
       });
 
       const delBtn = document.createElement('button');
@@ -3996,7 +4052,7 @@ ${clone.outerHTML}
       moreBtn.addEventListener('click', e => {
         e.stopPropagation();
         openCtxMenu(moreBtn, [
-          { label: 'Rename', hint: 'F2', onClick: () => beginInlineRename(title, note.title || 'Untitled document', next => renameNoteById(note.id, next)) },
+          { label: 'Rename', hint: 'F2', onClick: startRcRename },
           { label: 'Move to…', hint: '▸', submenu: () => [
             { head: 'Move note to' },
             { label: 'Unfiled', disabled: !note.folderId, onClick: () => moveNoteToFolder(note.id, null) },

@@ -2146,6 +2146,16 @@ body.is-resizing {
   background: rgba(59, 130, 246, 0.55);
   color: #FFFFFF;
 }
+#doc-name:not([readonly]) {
+  background: #0D1526;
+  border-radius: 4px;
+  padding: 2px 6px;
+  box-shadow: 0 0 0 1.5px #3B82F6 inset;
+}
+#doc-name:not([readonly])::selection {
+  background: rgba(59, 130, 246, 0.55);
+  color: #FFFFFF;
+}
 
 /* Main-area Folder View */
 #folder-view {
