@@ -2609,6 +2609,8 @@ body.is-resizing {
   min-width: 0;
   flex: 1 1 auto;
   overflow-x: auto;
+  padding: 4px 4px;
+  margin: -4px -4px;
   flex-wrap: nowrap;
   scrollbar-width: none;
 }
@@ -3017,21 +3019,56 @@ body.is-resizing {
   color: #E8E2D2;
 }
 #app[data-paper-theme="dark-classic"] #ws-header .btn:hover:not(:disabled),
-#app[data-paper-theme="dark-classic"] #preview-pane .doc-toolbar .select:hover:not(:disabled),
-#app[data-paper-theme="dark-classic"] #preview-pane .doc-toolbar .font-stepper button:hover:not(:disabled),
-#app[data-paper-theme="dark-classic"] #preview-pane .doc-toolbar .seg button:hover:not(:disabled),
 #app[data-paper-theme="dark-classic"] #ws-header .seg button:hover:not(:disabled) {
   border-color: #C6A86A;
   color: #F4EFE2;
 }
 #app[data-paper-theme="dark-classic"] #ws-header .btn:focus-visible,
-#app[data-paper-theme="dark-classic"] #preview-pane .doc-toolbar .select:focus-visible,
-#app[data-paper-theme="dark-classic"] #preview-pane .doc-toolbar .font-stepper button:focus-visible,
-#app[data-paper-theme="dark-classic"] #preview-pane .doc-toolbar .seg button:focus-visible,
 #app[data-paper-theme="dark-classic"] #ws-header .seg button:focus-visible {
   outline: 1.5px solid #D8BF84;
   outline-offset: 2px;
   border-color: #C6A86A;
+}
+
+/* Unified neutral hover / open / keyboard focus for ALL preview toolbar controls in EVERY theme
+   (replaces gold hover & clipped left/right outline; no gold, no glow) */
+#preview-pane .doc-toolbar .select:focus:not(:focus-visible),
+#preview-pane .doc-toolbar button:focus:not(:focus-visible),
+#app[data-paper-theme="dark-classic"] #preview-pane .doc-toolbar .select:focus:not(:focus-visible),
+#app[data-paper-theme="dark-classic"] #preview-pane .doc-toolbar button:focus:not(:focus-visible) {
+  outline: none;
+  box-shadow: none;
+}
+#preview-pane .doc-toolbar .select:hover:not(:disabled),
+#preview-pane .doc-toolbar .select:focus:not(:focus-visible),
+#preview-pane .doc-toolbar .select:active:not(:disabled),
+#preview-pane .doc-toolbar .font-stepper button:hover:not(:disabled),
+#preview-pane .doc-toolbar .font-stepper button[aria-expanded="true"],
+#preview-pane .doc-toolbar .seg button:hover:not(:disabled):not([aria-pressed="true"]),
+#preview-pane .doc-toolbar .btn:hover:not(:disabled):not(#export-menu-btn),
+#app[data-paper-theme="dark-classic"] #preview-pane .doc-toolbar .select:hover:not(:disabled),
+#app[data-paper-theme="dark-classic"] #preview-pane .doc-toolbar .select:focus:not(:focus-visible),
+#app[data-paper-theme="dark-classic"] #preview-pane .doc-toolbar .select:active:not(:disabled),
+#app[data-paper-theme="dark-classic"] #preview-pane .doc-toolbar .font-stepper button:hover:not(:disabled),
+#app[data-paper-theme="dark-classic"] #preview-pane .doc-toolbar .font-stepper button[aria-expanded="true"],
+#app[data-paper-theme="dark-classic"] #preview-pane .doc-toolbar .seg button:hover:not(:disabled):not([aria-pressed="true"]) {
+  background-color: #1F1F22;
+  border: 1px solid #3A3A3F;
+  border-color: #3A3A3F;
+  box-shadow: none;
+  outline: none;
+}
+#preview-pane .doc-toolbar .select:focus-visible,
+#preview-pane .doc-toolbar .font-stepper button:focus-visible,
+#preview-pane .doc-toolbar .seg button:focus-visible,
+#preview-pane .doc-toolbar .btn:focus-visible,
+#app[data-paper-theme="dark-classic"] #preview-pane .doc-toolbar .select:focus-visible,
+#app[data-paper-theme="dark-classic"] #preview-pane .doc-toolbar .font-stepper button:focus-visible,
+#app[data-paper-theme="dark-classic"] #preview-pane .doc-toolbar .seg button:focus-visible,
+#app[data-paper-theme="dark-classic"] #preview-pane .doc-toolbar .btn:focus-visible {
+  outline: 2px solid #8A8A90;
+  outline-offset: 0;
+  box-shadow: none;
 }
 #app[data-paper-theme="dark-classic"] #ws-header .seg button[aria-pressed="true"],
 #app[data-paper-theme="dark-classic"] #ws-header .seg button[aria-selected="true"],
@@ -3054,7 +3091,7 @@ body.is-resizing {
   opacity: 0.48;
   color: #B8AF9C;
 }
-#app[data-paper-theme="dark-classic"] #export-menu-btn:disabled {
+#app[data-paper-theme="dark-classic"] #preview-pane .doc-toolbar #export-menu-btn:disabled {
   background: #C6A86A;
   border-color: #C6A86A;
   color: #000000;
