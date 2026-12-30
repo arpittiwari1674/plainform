@@ -434,7 +434,7 @@ Online subscriptions now represent nearly half of total revenue and carry the hi
       if (!raw) return;
       const p = JSON.parse(raw);
       if (CONFIG.themes.includes(p.theme)) store.settings.theme = p.theme;
-      else if (p.theme === 'obsidian') store.settings.theme = 'dark-classic';
+      else store.settings.theme = 'classic';
       if (typeof p.fontSize === 'number' && p.fontSize >= CONFIG.fontMin && p.fontSize <= CONFIG.fontMax) {
         store.settings.fontSize = p.fontSize;
       }
@@ -5085,7 +5085,6 @@ ${clone.outerHTML}
           const labelSpan = docLayer.querySelector('.t-head span:last-child');
           if (labelSpan) labelSpan.textContent = `${CONFIG.themeLabels[theme]} · A4`;
         }
-        setDocumentTheme(theme);
       });
     });
     $('back-cover').addEventListener('click', returnToCover);
