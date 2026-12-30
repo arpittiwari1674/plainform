@@ -2600,6 +2600,19 @@ body.is-resizing {
   padding-left: 8px;
   border-left: 1px solid var(--border-subtle);
 }
+.popover-item.is-main {
+  background: rgba(198, 168, 107, 0.11);
+  font-weight: 500;
+}
+.popover-item.is-main:hover:not(:disabled) {
+  background: rgba(198, 168, 107, 0.19);
+}
+.popover-hint {
+  padding: 2px 10px 7px;
+  font-size: 11px;
+  line-height: 1.38;
+  color: var(--text-muted);
+}
 .popover-item.is-danger { color: var(--danger); }
 .popover-item.is-danger:hover:not(:disabled) { background: var(--danger-bg); }
 .popover-item:disabled { opacity: 0.42; cursor: not-allowed; }
@@ -3994,7 +4007,7 @@ mjx-assistive-mml {
 @media (max-width: 640px) {
   .ws-head-left .wordmark { font-size: 1.25rem; }
   .hide-sm { display: none; }
-  .doc-toolbar { padding: 6px 10px; gap: 6px; overflow-x: auto; flex-wrap: nowrap; }
+  .doc-toolbar { padding: 6px 10px; gap: 6px; overflow: visible; flex-wrap: nowrap; }
   .doc-toolbar::-webkit-scrollbar { height: 3px; }
   #paper-scroll { padding: 12px 8px 48px; }
   .paper { --p-pad-y: 24px; --p-pad-x: 18px; }
@@ -4064,18 +4077,60 @@ mjx-assistive-mml {
     max-width: none !important;
     min-height: 0 !important;
     width: 100% !important;
+    font-size: var(--paper-fs, 15px) !important;
     box-shadow: none !important;
     border-radius: 0 !important;
+    border: 0 !important;
     padding: 0 !important;
     margin: 0 !important;
     -webkit-print-color-adjust: exact !important;
     print-color-adjust: exact !important;
   }
+  .paper.graph {
+    background-color: #F9FBFC !important;
+    background-image:
+      linear-gradient(to right, rgba(45, 95, 138, 0.095) 1px, transparent 1px),
+      linear-gradient(to bottom, rgba(45, 95, 138, 0.095) 1px, transparent 1px) !important;
+    background-size: 20px 20px !important;
+  }
+  .paper.dark-classic {
+    background-color: #000000 !important;
+    color: #E8E6E1 !important;
+    box-shadow: none !important;
+    border: 0 !important;
+  }
   #folder-view { display: none !important; }
   .paper h1, .paper h2, .paper h3, .paper h4 { break-after: avoid; page-break-after: avoid; }
-  .paper .math-block, .paper .book-box, .paper blockquote, .paper pre, .paper tr, .paper figure {
-    break-inside: avoid;
-    page-break-inside: avoid;
+  .paper .math-block,
+  .paper mjx-container[display="true"],
+  .paper .book-box,
+  .paper blockquote,
+  .paper pre,
+  .paper tr,
+  .paper td,
+  .paper th,
+  .paper figure,
+  .paper img {
+    break-inside: avoid !important;
+    page-break-inside: avoid !important;
   }
-  .paper thead { display: table-header-group; }
+  .paper .math-block,
+  .paper mjx-container {
+    max-width: 100% !important;
+    overflow: visible !important;
+  }
+  .paper mjx-container svg {
+    max-width: 100% !important;
+    height: auto !important;
+  }
+  .paper .paper-table-wrap {
+    overflow: visible !important;
+    max-width: 100% !important;
+  }
+  .paper table {
+    width: 100% !important;
+    break-inside: auto !important;
+  }
+  .paper thead { display: table-header-group !important; }
+  .paper tbody { display: table-row-group !important; }
 }

@@ -1514,14 +1514,46 @@ Online subscriptions now represent nearly half of total revenue and carry the hi
     document.querySelectorAll('[data-view-mode]').forEach(btn =>
       btn.setAttribute('aria-pressed', String(btn.dataset.viewMode === store.settings.viewMode)));
 
-    // Print page background CSS var
+    // Print page background CSS var & dynamic @page rule
     const bgMap = {
       'classic': '#F8F4EA', 'dark-classic': '#000000', 'essential': '#FFFFFF',
       'sepia': '#F3E7CE', 'graph': '#F9FBFC', 'sage': '#EDF3EC'
     };
-    document.documentElement.style.setProperty('--print-page-bg', bgMap[store.settings.theme] || '#FFFFFF');
+    const printBg = bgMap[store.settings.theme] || '#FFFFFF';
+    document.documentElement.style.setProperty('--print-page-bg', printBg);
+    syncDynamicPrintPage(spec, printBg);
 
     requestAnimationFrame(updatePageEstimate);
+  }
+
+  function syncDynamicPrintPage(spec, printBg) {
+    let styleEl = document.getElementById('dynamic-print-page');
+    if (!styleEl) {
+      styleEl = document.createElement('style');
+      styleEl.id = 'dynamic-print-page';
+      document.head.append(styleEl);
+    }
+    const [mmW, mmH] = spec.mm;
+    const isGraph = store.settings.theme === 'graph' && printBg === '#F9FBFC';
+    const graphBg = isGraph
+      ? `background-image: linear-gradient(to right, rgba(45, 95, 138, 0.095) 1px, transparent 1px), linear-gradient(to bottom, rgba(45, 95, 138, 0.095) 1px, transparent 1px) !important; background-size: 20px 20px !important;`
+      : 'background-image: none !important;';
+    styleEl.textContent = `
+      @page {
+        size: ${mmW}mm ${mmH}mm;
+        margin: 12mm;
+        background-color: ${printBg};
+        ${isGraph ? `background-image: linear-gradient(to right, rgba(45, 95, 138, 0.095) 1px, transparent 1px), linear-gradient(to bottom, rgba(45, 95, 138, 0.095) 1px, transparent 1px); background-size: 20px 20px;` : ''}
+      }
+      @media print {
+        html, body, #app, #ws-body, #split-container, #preview-pane, #paper-scroll {
+          background-color: ${printBg} !important;
+          ${graphBg}
+          -webkit-print-color-adjust: exact !important;
+          print-color-adjust: exact !important;
+        }
+      }
+    `;
   }
 
   function updateStats(src, mathCount, tableCount) {
@@ -1729,7 +1761,7 @@ Online subscriptions now represent nearly half of total revenue and carry the hi
     if (emLabel) emLabel.textContent = busy && buttonLabel ? buttonLabel : 'Export';
     if (dom.pdfBtn) {
       const pdfLabel = dom.pdfBtn.querySelector('span');
-      if (pdfLabel) pdfLabel.textContent = busy && buttonLabel ? buttonLabel : 'Download PDF';
+      if (pdfLabel) pdfLabel.textContent = busy && buttonLabel ? buttonLabel : 'Image PDF';
     }
     updateExportAvailability();
   }
@@ -5493,38 +5525,70 @@ ${clone.outerHTML}
     });
     $('export-png-btn').addEventListener('click', () => exportImages('png'));
     $('export-jpg-btn').addEventListener('click', () => exportImages('jpeg'));
-    $('print-btn').addEventListener('click', async () => {
-      if (!store.editor.source.trim()) return notify('Nothing to print yet.');
+    async function saveSelectablePDF() {
+      if (!store.editor.source.trim() && store.assets.map.size === 0) return notify('Nothing to export yet.');
+      closeAllPopovers();
+      if (renderTimer) {
+        clearTimeout(renderTimer);
+        renderTimer = null;
+        await renderDocument();
+      }
+      const spec = getPageSpec();
+      const bgMap = {
+        'classic': '#F8F4EA', 'dark-classic': '#000000', 'essential': '#FFFFFF',
+        'sepia': '#F3E7CE', 'graph': '#F9FBFC', 'sage': '#EDF3EC'
+      };
+      let useLight = false;
       if (store.settings.theme === 'dark-classic') {
-        closeAllPopovers();
         const choice = await confirmAction({
-          title: 'Print on a light page?',
-          message: 'Dark Classic uses a pure black page background (#000000). Switch to a light page just for this print to save ink?',
+          title: 'Save on a light page?',
+          message: 'Dark Classic uses a pure black background (#000000). Switch to a light page for this PDF to save ink?',
           buttons: [
             { label: 'Cancel', value: 'cancel' },
             { label: 'Keep Dark Classic', value: 'dark' },
-            { label: 'Print light', value: 'light', variant: 'btn-accent' }
+            { label: 'Save light', value: 'light', variant: 'btn-accent' }
           ]
         });
         if (choice === 'cancel') return;
-        if (choice === 'light') {
-          const prevClass = dom.out.className;
-          const prevPrintBg = document.documentElement.style.getPropertyValue('--print-page-bg');
-          dom.out.className = 'paper essential';
-          document.documentElement.style.setProperty('--print-page-bg', '#FFFFFF');
-          const restore = () => {
-            dom.out.className = prevClass;
-            document.documentElement.style.setProperty('--print-page-bg', prevPrintBg || '#1E1E22');
-            window.removeEventListener('afterprint', restore);
-          };
-          window.addEventListener('afterprint', restore);
-          setTimeout(restore, 4000);
-          window.print();
-          return;
-        }
+        useLight = choice === 'light';
       }
+
+      const prevClass = dom.out.className;
+      const prevTitle = document.title;
+      const prevPrintBg = document.documentElement.style.getPropertyValue('--print-page-bg');
+      const rawTitle = store.editor.title.trim() || deriveTitle(store.editor.source) || 'plainform-document';
+      const desiredName = rawTitle
+        .replace(/[<>:"/\\|?*\x00-\x1F—–]+/g, '-')
+        .replace(/\s+/g, '-')
+        .replace(/-+/g, '-')
+        .replace(/^[-.\s]+|[-.\s]+$/g, '')
+        .slice(0, 96) || 'plainform-document';
+      const printBg = useLight ? '#FFFFFF' : (bgMap[store.settings.theme] || '#FFFFFF');
+
+      if (useLight) dom.out.className = 'paper essential';
+      document.documentElement.style.setProperty('--print-page-bg', printBg);
+      syncDynamicPrintPage(spec, printBg);
+      document.title = desiredName;
+
+      notify('Choose “Save as PDF” in the print dialog (enable “Background graphics” for theme colours).', { duration: 7000 });
+
+      let restoreTimer = null;
+      const restore = () => {
+        if (restoreTimer) { clearTimeout(restoreTimer); restoreTimer = null; }
+        dom.out.className = prevClass;
+        document.title = prevTitle;
+        const restoredBg = prevPrintBg || (bgMap[store.settings.theme] || '#FFFFFF');
+        document.documentElement.style.setProperty('--print-page-bg', restoredBg);
+        syncDynamicPrintPage(spec, restoredBg);
+        window.removeEventListener('afterprint', restore);
+      };
+      window.addEventListener('afterprint', restore);
+      restoreTimer = setTimeout(restore, 6000);
+      await new Promise(r => setTimeout(r, 80));
       window.print();
-    });
+    }
+
+    $('print-btn').addEventListener('click', saveSelectablePDF);
     $('copy-btn').addEventListener('click', async () => {
       if (!store.editor.source.trim()) return notify('Nothing to copy yet.');
       const text = store.settings.viewMode === 'plain' ? buildPlainDocument(store.editor.source) : store.editor.source;
@@ -5576,7 +5640,7 @@ ${clone.outerHTML}
         saveCurrentNote();
       } else if (mod && e.key.toLowerCase() === 'e') {
         e.preventDefault();
-        exportPDF();
+        saveSelectablePDF();
       } else if (mod && e.key.toLowerCase() === 'b') {
         e.preventDefault();
         setRailOpen(!store.ui.railOpen);
