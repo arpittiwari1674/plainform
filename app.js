@@ -1758,10 +1758,12 @@ Online subscriptions now represent nearly half of total revenue and carry the hi
     const busy = ['preparing', 'rendering', 'building', 'downloading'].includes(phase);
     const emBtn = $('export-menu-btn');
     const emLabel = emBtn?.querySelector('span');
+    if (emBtn) emBtn.setAttribute('aria-busy', String(busy));
     if (emLabel) emLabel.textContent = busy && buttonLabel ? buttonLabel : 'Export';
     if (dom.pdfBtn) {
+      dom.pdfBtn.setAttribute('aria-busy', String(busy));
       const pdfLabel = dom.pdfBtn.querySelector('span');
-      if (pdfLabel) pdfLabel.textContent = busy && buttonLabel ? buttonLabel : 'Image PDF';
+      if (pdfLabel) pdfLabel.textContent = busy && buttonLabel ? buttonLabel : 'Save as PDF';
     }
     updateExportAvailability();
   }
@@ -2202,13 +2204,14 @@ ${clone.outerHTML}
     if (store.exportState.phase !== 'idle' && store.exportState.phase !== 'success' && store.exportState.phase !== 'error') {
       return;
     }
-    if (!store.editor.source.trim()) {
-      notify('Paste or write some content before exporting a PDF.', { variant: 'error' });
+    if (!store.editor.source.trim() && store.assets.map.size === 0) {
+      notify('Paste or write some content before saving a PDF.', { variant: 'error' });
       return;
     }
 
     const filename = safeFilename('pdf');
     setExportPhase('preparing', 'Preparing…');
+    notify('Preparing PDF…', { duration: 0, id: 'pdf-exp' });
 
     try {
       // Ensure latest render is committed before export
@@ -2218,50 +2221,19 @@ ${clone.outerHTML}
         await renderDocument();
       }
 
-      // Engine A: Native Vector PDF (when served via node server.mjs)
-      if (store.exportState.vectorAvailable) {
-        setExportPhase('building', 'Vector PDF…');
-        const payload = buildVectorExportHtml();
-        const res = await fetch('/api/export-pdf', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            html: payload.html,
-            bg: payload.bg,
-            ink: payload.ink,
-            title: store.editor.title.trim(),
-            pageSize: store.settings.pageSize,
-            landscape: store.settings.orientation === 'landscape',
-            filename
-          })
-        });
-        if (!res.ok) {
-          const errJson = await res.json().catch(() => ({}));
-          throw new Error(errJson.error || `Server returned HTTP ${res.status}`);
-        }
-        const blob = await res.blob();
-        if (!(await validatePdfBlob(blob))) {
-          throw new Error('Vector engine returned an invalid PDF file.');
-        }
-        setExportPhase('downloading', 'Saving…');
-        downloadBlob(blob, filename);
-        setExportPhase('success', 'PDF');
-        notify(`Downloaded vector PDF: ${filename}`, { variant: 'accent' });
-        return;
-      }
-
-      // Engine B: Faithful Paginated Client-Side PDF (standalone / offline)
+      // Direct one-click paginated client-side PDF (no print dialog, no server needed)
       if (!window.jspdf?.jsPDF || !window.html2canvas) {
         throw new Error('PDF export libraries could not load. Check your connection or reload the page.');
       }
 
-      setExportPhase('rendering', 'Preparing…');
-      // ~40× faster html2canvas (skips #cover/#app/#mjx-style) + adaptive crisp scale + JPEG 0.94
       const { canvases, spec } = await renderClientPaginatedCanvases(null, (cur, tot) => {
-        setExportPhase('rendering', `Page ${cur}/${tot}…`);
+        const label = `Page ${cur} of ${tot}`;
+        setExportPhase('rendering', label);
+        notify(label, { duration: 0, id: 'pdf-exp' });
       });
 
-      setExportPhase('building', 'Building…');
+      setExportPhase('building', 'Saving…');
+      notify('Saving PDF…', { duration: 0, id: 'pdf-exp' });
       const orient = spec.mm[0] > spec.mm[1] ? 'l' : 'p';
       const pdf = new window.jspdf.jsPDF({
         unit: 'mm',
@@ -2283,19 +2255,24 @@ ${clone.outerHTML}
 
       setExportPhase('downloading', 'Saving…');
       downloadBlob(blob, filename);
-      setExportPhase('success', 'PDF');
-      notify(`Downloaded ${filename} (${canvases.length} page${canvases.length === 1 ? '' : 's'})`, { variant: 'accent' });
+      setExportPhase('success', 'Save as PDF');
+      notify(`PDF saved: ${filename} (${canvases.length} page${canvases.length === 1 ? '' : 's'})`, {
+        variant: 'accent',
+        id: 'pdf-exp'
+      });
     } catch (err) {
       console.error('[Plainform PDF Export Error]', err);
-      setExportPhase('error', 'PDF');
-      notify(`PDF could not be generated: ${err.message || 'Unknown error'}. Your document is unchanged.`, {
+      setExportPhase('error', 'Save as PDF');
+      const cleanErr = String(err.message || 'Unknown error').replace(/\.+$/, '');
+      notify(`Could not save PDF: ${cleanErr}. Your document is unchanged.`, {
         variant: 'error',
+        id: 'pdf-exp',
         duration: 6000,
         actionLabel: 'Use Print',
-        onAction: () => window.print()
+        onAction: () => $('print-btn')?.click()
       });
     } finally {
-      setExportPhase('idle', 'PDF');
+      setExportPhase('idle', 'Save as PDF');
     }
   }
 
@@ -5525,8 +5502,8 @@ ${clone.outerHTML}
     });
     $('export-png-btn').addEventListener('click', () => exportImages('png'));
     $('export-jpg-btn').addEventListener('click', () => exportImages('jpeg'));
-    async function saveSelectablePDF() {
-      if (!store.editor.source.trim() && store.assets.map.size === 0) return notify('Nothing to export yet.');
+    async function printDocument() {
+      if (!store.editor.source.trim() && store.assets.map.size === 0) return notify('Nothing to print yet.');
       closeAllPopovers();
       if (renderTimer) {
         clearTimeout(renderTimer);
@@ -5541,12 +5518,12 @@ ${clone.outerHTML}
       let useLight = false;
       if (store.settings.theme === 'dark-classic') {
         const choice = await confirmAction({
-          title: 'Save on a light page?',
-          message: 'Dark Classic uses a pure black background (#000000). Switch to a light page for this PDF to save ink?',
+          title: 'Print on a light page?',
+          message: 'Dark Classic uses a pure black background (#000000). Switch to a light page for this print to save ink?',
           buttons: [
             { label: 'Cancel', value: 'cancel' },
             { label: 'Keep Dark Classic', value: 'dark' },
-            { label: 'Save light', value: 'light', variant: 'btn-accent' }
+            { label: 'Print light', value: 'light', variant: 'btn-accent' }
           ]
         });
         if (choice === 'cancel') return;
@@ -5570,8 +5547,6 @@ ${clone.outerHTML}
       syncDynamicPrintPage(spec, printBg);
       document.title = desiredName;
 
-      notify('Choose “Save as PDF” in the print dialog (enable “Background graphics” for theme colours).', { duration: 7000 });
-
       let restoreTimer = null;
       const restore = () => {
         if (restoreTimer) { clearTimeout(restoreTimer); restoreTimer = null; }
@@ -5588,7 +5563,7 @@ ${clone.outerHTML}
       window.print();
     }
 
-    $('print-btn').addEventListener('click', saveSelectablePDF);
+    $('print-btn').addEventListener('click', printDocument);
     $('copy-btn').addEventListener('click', async () => {
       if (!store.editor.source.trim()) return notify('Nothing to copy yet.');
       const text = store.settings.viewMode === 'plain' ? buildPlainDocument(store.editor.source) : store.editor.source;
@@ -5640,7 +5615,7 @@ ${clone.outerHTML}
         saveCurrentNote();
       } else if (mod && e.key.toLowerCase() === 'e') {
         e.preventDefault();
-        saveSelectablePDF();
+        exportPDF();
       } else if (mod && e.key.toLowerCase() === 'b') {
         e.preventDefault();
         setRailOpen(!store.ui.railOpen);

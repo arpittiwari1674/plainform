@@ -2607,12 +2607,6 @@ body.is-resizing {
 .popover-item.is-main:hover:not(:disabled) {
   background: rgba(198, 168, 107, 0.19);
 }
-.popover-hint {
-  padding: 2px 10px 7px;
-  font-size: 11px;
-  line-height: 1.38;
-  color: var(--text-muted);
-}
 .popover-item.is-danger { color: var(--danger); }
 .popover-item.is-danger:hover:not(:disabled) { background: var(--danger-bg); }
 .popover-item:disabled { opacity: 0.42; cursor: not-allowed; }
