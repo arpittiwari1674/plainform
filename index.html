@@ -77,15 +77,21 @@
             <span class="mask"><span>Nothing lost.</span></span>
             <span class="mask"><span>Everything <em>refined.</em></span></span>
           </h1>
-          <p class="hero-lead">Transform AI conversations into beautifully preserved, perfectly readable documents—equations, fractions, matrices, tables and figures kept intact.</p>
+          <p class="hero-lead">Turn copied AI responses into calm, organized documents — headings, tables, charts, images, and equations kept intact.</p>
           <div class="hero-actions">
             <button class="cta-primary" data-enter type="button">
-              <span>Experience Plainform</span>
+              <span>Open workspace</span>
               <svg class="ico ico-sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
             </button>
             <button class="btn cta-secondary" data-enter="sample" type="button">Open with sample</button>
           </div>
-          <p class="hero-note">Editable before export. No account required. Stored locally in your browser.</p>
+          <div class="hero-meta-pills">
+            <span>6 paper themes</span>
+            <i aria-hidden="true"></i>
+            <span>Folders &amp; reorder</span>
+            <i aria-hidden="true"></i>
+            <span>Private &amp; local</span>
+          </div>
         </div>
 
         <div class="hero-visual" aria-label="Live transformation demonstration">
@@ -159,42 +165,78 @@ For any real line integral:
         </div>
       </section>
 
+      <section class="themes-strip" id="themes-strip" aria-label="Six paper themes">
+        <div class="themes-strip-head">
+          <div>
+            <span class="mono-label">Paper Themes</span>
+            <h2>Six surfaces. One calm dark workspace.</h2>
+          </div>
+          <p>Switch only the page you write on — click any paper below to preview it live.</p>
+        </div>
+        <div class="themes-strip-grid" id="hero-theme-picker">
+          <button type="button" class="theme-chip is-on" data-pick-theme="classic">
+            <span class="theme-chip-swatch" style="background:#F8F4EA;border-color:#DDD5C3"></span>
+            <span class="theme-chip-txt"><strong>Classic</strong><small>Warm ivory</small></span>
+          </button>
+          <button type="button" class="theme-chip" data-pick-theme="dark-classic">
+            <span class="theme-chip-swatch" style="background:#000000;border-color:#343434"></span>
+            <span class="theme-chip-txt"><strong>Dark Classic</strong><small>Pure black</small></span>
+          </button>
+          <button type="button" class="theme-chip" data-pick-theme="essential">
+            <span class="theme-chip-swatch" style="background:#FFFFFF;border-color:#CCCCCC"></span>
+            <span class="theme-chip-txt"><strong>Essential</strong><small>Crisp white</small></span>
+          </button>
+          <button type="button" class="theme-chip" data-pick-theme="sepia">
+            <span class="theme-chip-swatch" style="background:#F3E7CE;border-color:#D6C29C"></span>
+            <span class="theme-chip-txt"><strong>Sepia</strong><small>Soft parchment</small></span>
+          </button>
+          <button type="button" class="theme-chip" data-pick-theme="graph">
+            <span class="theme-chip-swatch is-graph"></span>
+            <span class="theme-chip-txt"><strong>Graph</strong><small>Square grid</small></span>
+          </button>
+          <button type="button" class="theme-chip" data-pick-theme="sage">
+            <span class="theme-chip-swatch" style="background:#EDF3EC;border-color:#C5D6C3"></span>
+            <span class="theme-chip-txt"><strong>Sage</strong><small>Botanical green</small></span>
+          </button>
+        </div>
+      </section>
+
       <section class="story-wrap" id="story-section" aria-label="Capabilities">
         <div class="story-intro">
           <div>
             <span class="mono-label">Workflow</span>
-            <h2>Built for the way<br>you actually study.</h2>
+            <h2>Built for the way<br>you actually work.</h2>
           </div>
-          <p>Paste directly from ChatGPT or other AI assistants. Edit your notes in a calm source panel, customize paper and typography, and export faithful PDFs with zero duplicated equations.</p>
+          <p>Paste directly from ChatGPT or other AI assistants. Organize notes into folders, refine formatting in a calm editor, pick your paper, and export clean PDFs.</p>
         </div>
 
         <div class="story-grid">
           <div class="story-steps">
             <article class="story-step on" data-s="0">
-              <span class="mono-label">01 · Mathematics</span>
-              <h3>Mathematics, set properly.</h3>
-              <p>Inline equations, display derivations, fractions, matrices, cases, conditional probability and boxed answers are interpreted cleanly—and never duplicated on export.</p>
+              <span class="mono-label">01 · Structure &amp; Math</span>
+              <h3>Nothing gets lost in translation.</h3>
+              <p>Headings, equations, code blocks, callouts, and exact blank-line spacing stay faithfully preserved — and invalid LaTeX shows cleanly as raw source instead of a broken box.</p>
               <div class="story-mobile-visual" data-mobile-stage="0"></div>
             </article>
 
             <article class="story-step" data-s="1">
-              <span class="mono-label">02 · Tables</span>
-              <h3>Tables find their shape.</h3>
-              <p>Markdown and rich-copied HTML tables become properly ruled rows and columns with embedded equations intact and automatic header repetition across pages.</p>
+              <span class="mono-label">02 · Tables &amp; Charts</span>
+              <h3>Tables and figures find their shape.</h3>
+              <p>Markdown and rich-copied tables become crisp ruled rows with repeating headers across pages, while charts, diagrams, and screenshots stay sharp beside your text.</p>
               <div class="story-mobile-visual" data-mobile-stage="1"></div>
             </article>
 
             <article class="story-step" data-s="2">
-              <span class="mono-label">03 · Figures</span>
-              <h3>Figures stay with you.</h3>
-              <p>Drop, select or paste screenshots, graphs and diagrams right into your notes. Aspect ratios are preserved and images stay attached to your saved documents.</p>
+              <span class="mono-label">03 · Folders &amp; Flow</span>
+              <h3>Organize notes like projects.</h3>
+              <p>Group documents into collapsible folders with dedicated folder pages, drag to reorder, rename inline with double-click or F2, and restore anything from the Recovery Bin.</p>
               <div class="story-mobile-visual" data-mobile-stage="2"></div>
             </article>
 
             <article class="story-step" data-s="3" id="themes-step">
               <span class="mono-label">04 · Publishing</span>
-              <h3>Three papers. True PDFs.</h3>
-              <p>Choose Classic warm paper, pure black Dark Classic, or printer-ready Essential—while keeping the workspace dark. Export directly in A3, A4, A5, Letter or Legal.</p>
+              <h3>Six papers. True PDFs.</h3>
+              <p>Choose Classic, Dark Classic, Essential, Sepia, Graph, or Sage — keeping the workspace dark. Export to A3, A4, A5, Letter, or Legal, or print straight to selectable vector PDF.</p>
               <div class="story-mobile-visual" data-mobile-stage="3"></div>
             </article>
           </div>

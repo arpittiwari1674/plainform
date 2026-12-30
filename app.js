@@ -4958,8 +4958,8 @@ ${clone.outerHTML}
 
   const STAGE_ITEMS = [
     {
-      label: '01 · Mathematics',
-      meta: 'MathJax SVG',
+      label: '01 · Structure & Math',
+      meta: 'Faithful rendering',
       dark: false,
       html: () => {
         const eq = window.MathJax?.tex2svg
@@ -4970,59 +4970,63 @@ ${clone.outerHTML}
             })()
           : '<div style="font:400 1.4rem var(--font-document)">[ x = (−b ± √(b² − 4ac)) / 2a ]</div>';
         return `<div class="stage-eq-box">${eq}</div>
-          <div class="stage-strip"><span>Rendered once</span><span>Zero duplication on export</span></div>`;
+          <div class="stage-strip"><span>Rendered once</span><span>Exact blank-line spacing</span></div>`;
       }
     },
     {
-      label: '02 · Tables',
-      meta: 'Ruled rows & columns',
+      label: '02 · Tables & Charts',
+      meta: 'Ruled rows & figures',
       dark: false,
       html: () => `<table class="stage-table">
-          <thead><tr><th>Value of k</th><th>Formula</th><th>Probability</th></tr></thead>
+          <thead><tr><th>Quarter</th><th>Revenue</th><th>Growth</th></tr></thead>
           <tbody>
-            <tr><td>0</td><td>C(5,0)/32</td><td>1/32</td></tr>
-            <tr><td>3</td><td>C(5,3)/32</td><td>10/32</td></tr>
-            <tr><td>5</td><td>C(5,5)/32</td><td>1/32</td></tr>
+            <tr><td>Q2 2026</td><td>$510K</td><td>+6.3%</td></tr>
+            <tr><td>Q3 2026</td><td>$590K</td><td>+5.4%</td></tr>
+            <tr><td>Q4 2026</td><td>$720K</td><td>+10.8%</td></tr>
           </tbody>
         </table>
-        <div class="stage-strip"><span>Equations inside cells</span><span>Headers repeat across pages</span></div>`
+        <div class="stage-strip"><span>Headers repeat on export</span><span>Charts stay sharp</span></div>`
     },
     {
-      label: '03 · Figures',
-      meta: 'Images & diagrams',
+      label: '03 · Folders & Flow',
+      meta: 'Project-style organization',
       dark: false,
-      html: () => `<svg viewBox="0 0 360 185" width="100%" role="img" aria-label="Gaussian curve diagram">
-          <defs>
-            <linearGradient id="gaussFill" x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0%" stop-color="#C6A86B" stop-opacity="0.34"/>
-              <stop offset="100%" stop-color="#C6A86B" stop-opacity="0.03"/>
-            </linearGradient>
-          </defs>
-          <line x1="30" y1="150" x2="332" y2="150" stroke="#B7AD99" stroke-width="1"/>
-          <line x1="181" y1="20" x2="181" y2="162" stroke="#D5CBB7" stroke-width="1" stroke-dasharray="3 3"/>
-          <path d="M36 149 C92 148, 128 32, 181 32 C234 32, 270 148, 326 149 Z" fill="url(#gaussFill)"/>
-          <path d="M36 149 C92 148, 128 32, 181 32 C234 32, 270 148, 326 149" fill="none" stroke="#7D6333" stroke-width="2"/>
-          <text x="181" y="168" font-family="JetBrains Mono, monospace" font-size="10" fill="#6E6556" text-anchor="middle">μ = 0</text>
-          <text x="181" y="114" font-family="Literata, Georgia, serif" font-size="13" fill="#4D3D22" text-anchor="middle">Area = √π</text>
-        </svg>
-        <div class="stage-strip"><span>PNG · JPEG · WebP · SVG</span><span>Saved inside IndexedDB</span></div>`
+      html: () => `<div class="stage-folder-mock">
+          <div class="sfm-head"><span>▾ &nbsp;Quarterly Reports</span><span style="font-family:var(--font-mono);font-size:10px;opacity:0.7">3 notes</span></div>
+          <div class="sfm-item is-act"><span>Q4 Business Review</span><small>just now</small></div>
+          <div class="sfm-item"><span>Board Summary Draft</span><small>2h ago</small></div>
+          <div class="sfm-item"><span>Hiring Plan Notes</span><small>Yesterday</small></div>
+        </div>
+        <div class="stage-strip"><span>Drag to reorder</span><span>Dedicated folder pages</span></div>`
     },
     {
       label: '04 · Publishing',
-      meta: '3 document-only themes',
+      meta: '6 document-only themes',
       dark: true,
-      html: () => `<div class="stage-theme-grid">
+      html: () => `<div class="stage-theme-grid is-six">
           <div class="stage-theme-card" style="background:#F8F4EA;color:#24211C;border:1px solid #DDD5C3">
-            <strong>Classic</strong><span>Warm paper</span>
-            <div class="stage-theme-lines"><i></i><i></i><i></i></div>
+            <strong>Classic</strong><span>Warm ivory</span>
+            <div class="stage-theme-lines"><i></i><i></i></div>
           </div>
           <div class="stage-theme-card" style="background:#000000;color:#F2F2F2;border:1px solid #343434">
             <strong>Dark Classic</strong><span>Pure black</span>
-            <div class="stage-theme-lines"><i></i><i></i><i></i></div>
+            <div class="stage-theme-lines"><i></i><i></i></div>
           </div>
           <div class="stage-theme-card" style="background:#FFFFFF;color:#111111;border:1px solid #CCCCCC">
-            <strong>Essential</strong><span>Pure white</span>
-            <div class="stage-theme-lines"><i></i><i></i><i></i></div>
+            <strong>Essential</strong><span>Crisp white</span>
+            <div class="stage-theme-lines"><i></i><i></i></div>
+          </div>
+          <div class="stage-theme-card" style="background:#F3E7CE;color:#2F2418;border:1px solid #D6C29C">
+            <strong>Sepia</strong><span>Parchment</span>
+            <div class="stage-theme-lines"><i></i><i></i></div>
+          </div>
+          <div class="stage-theme-card is-graph-card">
+            <strong>Graph</strong><span>Square grid</span>
+            <div class="stage-theme-lines"><i></i><i></i></div>
+          </div>
+          <div class="stage-theme-card" style="background:#EDF3EC;color:#1E2B21;border:1px solid #C5D6C3">
+            <strong>Sage</strong><span>Soft green</span>
+            <div class="stage-theme-lines"><i></i><i></i></div>
           </div>
         </div>`
     }
@@ -5064,6 +5068,22 @@ ${clone.outerHTML}
     document.querySelectorAll('[data-enter]').forEach(btn =>
       btn.addEventListener('click', () => enterWorkspace(btn.dataset.enter === 'sample')));
     $('replay')?.addEventListener('click', playTransformation);
+
+    // Interactive 6-theme switcher right on the landing page
+    document.querySelectorAll('[data-pick-theme]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const theme = btn.dataset.pickTheme;
+        if (!CONFIG.themes.includes(theme)) return;
+        document.querySelectorAll('[data-pick-theme]').forEach(b => b.classList.toggle('is-on', b === btn));
+        const docLayer = document.querySelector('.t-doc');
+        if (docLayer) {
+          docLayer.dataset.demoTheme = theme;
+          const labelSpan = docLayer.querySelector('.t-head span:last-child');
+          if (labelSpan) labelSpan.textContent = `${CONFIG.themeLabels[theme]} · A4`;
+        }
+        setDocumentTheme(theme);
+      });
+    });
     $('back-cover').addEventListener('click', returnToCover);
     $('overview-btn').addEventListener('click', returnToCover);
 
