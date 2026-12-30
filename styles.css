@@ -2732,6 +2732,82 @@ body.is-resizing {
   --p-box-ex: #666666;
 }
 
+/* Theme 04 — Sepia (warm parchment, easy on the eyes) */
+.paper.sepia {
+  --p-bg: #F3E7CE;
+  --p-ink: #2F2418;
+  --p-heading: #1F160C;
+  --p-muted: #6C5841;
+  --p-rule: #D6C29C;
+  --p-surface: #E8D8B9;
+  --p-accent: #8B5A2B;
+  --p-accent-bg: rgba(139, 90, 43, 0.09);
+  --p-box-def: #8B5A2B;
+  --p-box-thm: #3A2918;
+  --p-box-ex: #7A6248;
+}
+
+/* Theme 05 — Graph (crisp engineering paper with light square grid) */
+.paper.graph {
+  --p-bg: #F9FBFC;
+  --p-ink: #18222C;
+  --p-heading: #0D1620;
+  --p-muted: #526373;
+  --p-rule: #C5D3DF;
+  --p-surface: #EDF3F7;
+  --p-accent: #2D5F8A;
+  --p-accent-bg: rgba(45, 95, 138, 0.075);
+  --p-box-def: #2D5F8A;
+  --p-box-thm: #18222C;
+  --p-box-ex: #4E667A;
+  background-color: #F9FBFC;
+  background-image:
+    linear-gradient(to right, rgba(45, 95, 138, 0.095) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(45, 95, 138, 0.095) 1px, transparent 1px);
+  background-size: 20px 20px;
+}
+
+/* Theme 06 — Sage (soft calming green paper) */
+.paper.sage {
+  --p-bg: #EDF3EC;
+  --p-ink: #1E2B21;
+  --p-heading: #101B13;
+  --p-muted: #4E6353;
+  --p-rule: #C5D6C3;
+  --p-surface: #DFEBDD;
+  --p-accent: #3B6A48;
+  --p-accent-bg: rgba(59, 106, 72, 0.085);
+  --p-box-def: #3B6A48;
+  --p-box-thm: #1E2B21;
+  --p-box-ex: #516A57;
+}
+
+/* Ensure headings, tables, code, equations & quotes respect every theme with exact print colors */
+.paper.sepia, .paper.graph, .paper.sage,
+.paper.classic, .paper.dark-classic, .paper.essential {
+  -webkit-print-color-adjust: exact;
+  print-color-adjust: exact;
+}
+.paper.sepia th, .paper.graph th, .paper.sage th {
+  background: var(--p-surface);
+  color: var(--p-heading);
+}
+.paper.sepia pre, .paper.graph pre, .paper.sage pre,
+.paper.sepia code, .paper.graph code, .paper.sage code {
+  background: var(--p-surface);
+  color: var(--p-ink);
+  border-color: var(--p-rule);
+}
+.paper.sepia blockquote, .paper.graph blockquote, .paper.sage blockquote {
+  background: var(--p-accent-bg);
+  border-left-color: var(--p-accent);
+  color: var(--p-ink);
+}
+.paper.sepia .math-block, .paper.graph .math-block, .paper.sage .math-block,
+.paper.sepia .mjx-container, .paper.graph .mjx-container, .paper.sage .mjx-container {
+  color: var(--p-heading);
+}
+
 .paper > :first-child { margin-top: 0; }
 .paper > :last-child { margin-bottom: 0; }
 
@@ -3611,6 +3687,8 @@ mjx-assistive-mml {
     padding: 0 !important;
     margin: 0 !important;
     background: var(--print-page-bg, #ffffff) !important;
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
   }
   .paper {
     max-width: none !important;
@@ -3623,6 +3701,7 @@ mjx-assistive-mml {
     -webkit-print-color-adjust: exact !important;
     print-color-adjust: exact !important;
   }
+  #folder-view { display: none !important; }
   .paper h1, .paper h2, .paper h3, .paper h4 { break-after: avoid; page-break-after: avoid; }
   .paper .math-block, .paper .book-box, .paper blockquote, .paper pre, .paper tr, .paper figure {
     break-inside: avoid;

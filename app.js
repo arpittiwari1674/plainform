@@ -38,11 +38,14 @@
     fontMax: 26,
     fontStep: 0.5,
     defaultSplitPct: 40,
-    themes: ['classic', 'dark-classic', 'essential'],
+    themes: ['classic', 'dark-classic', 'essential', 'sepia', 'graph', 'sage'],
     themeLabels: {
       'classic': 'Classic',
       'dark-classic': 'Dark Classic',
-      'essential': 'Essential'
+      'essential': 'Essential',
+      'sepia': 'Sepia',
+      'graph': 'Graph',
+      'sage': 'Sage'
     },
     pageSizes: {
       A3: { mm: [297, 420], px: [1123, 1587] },
@@ -265,7 +268,7 @@ Online subscriptions now represent nearly half of total revenue and carry the hi
       resetPoint: null
     },
     settings: {
-      theme: 'classic',       // 'classic' | 'dark-classic' | 'essential'
+      theme: 'classic',       // 'classic' | 'dark-classic' | 'essential' | 'sepia' | 'graph' | 'sage'
       fontSize: 15,           // 11..26 px
       pageSize: 'A4',         // 'A3' | 'A4' | 'A5' | 'Letter' | 'Legal'
       orientation: 'portrait',// 'portrait' | 'landscape'
@@ -1512,7 +1515,10 @@ Online subscriptions now represent nearly half of total revenue and carry the hi
       btn.setAttribute('aria-pressed', String(btn.dataset.viewMode === store.settings.viewMode)));
 
     // Print page background CSS var
-    const bgMap = { 'classic': '#F8F4EA', 'dark-classic': '#000000', 'essential': '#FFFFFF' };
+    const bgMap = {
+      'classic': '#F8F4EA', 'dark-classic': '#000000', 'essential': '#FFFFFF',
+      'sepia': '#F3E7CE', 'graph': '#F9FBFC', 'sage': '#EDF3EC'
+    };
     document.documentElement.style.setProperty('--print-page-bg', bgMap[store.settings.theme] || '#FFFFFF');
 
     requestAnimationFrame(updatePageEstimate);
@@ -1746,7 +1752,10 @@ Online subscriptions now represent nearly half of total revenue and carry the hi
     const palettes = {
       'classic': { bg: '#F8F4EA', ink: '#24211C' },
       'dark-classic': { bg: '#000000', ink: '#F2F2F2' },
-      'essential': { bg: '#FFFFFF', ink: '#111111' }
+      'essential': { bg: '#FFFFFF', ink: '#111111' },
+      'sepia': { bg: '#F3E7CE', ink: '#2F2418' },
+      'graph': { bg: '#F9FBFC', ink: '#18222C' },
+      'sage': { bg: '#EDF3EC', ink: '#1E2B21' }
     };
     const pal = palettes[theme] || palettes.classic;
     const stylesText = [...document.querySelectorAll('style')].map(s => s.textContent).join('\n');
@@ -1887,8 +1896,12 @@ ${clone.outerHTML}
       sheet.style.cssText = `
         width:${pageW}px;height:${pageH}px;min-height:${pageH}px;max-width:${pageW}px;
         padding:${padY}px ${padX}px ${Math.max(12, padY - 6)}px ${padX}px;
-        background:${bg};color:${ink};font-size:${store.settings.fontSize}px;
+        background-color:${bg};color:${ink};font-size:${store.settings.fontSize}px;
       `;
+      if (store.settings.theme === 'graph') {
+        sheet.style.backgroundImage = 'linear-gradient(to right, rgba(45, 95, 138, 0.095) 1px, transparent 1px), linear-gradient(to bottom, rgba(45, 95, 138, 0.095) 1px, transparent 1px)';
+        sheet.style.backgroundSize = '20px 20px';
+      }
       const body = document.createElement('div');
       body.className = 'pdf-page-content';
       body.style.width = `${contentW}px`;
@@ -4526,7 +4539,10 @@ ${clone.outerHTML}
       return;
     }
     empty.hidden = true;
-    const dotColors = { 'classic': '#F8F4EA', 'dark-classic': '#000000', 'essential': '#FFFFFF' };
+    const dotColors = {
+      'classic': '#F8F4EA', 'dark-classic': '#000000', 'essential': '#FFFFFF',
+      'sepia': '#F3E7CE', 'graph': '#F9FBFC', 'sage': '#EDF3EC'
+    };
     filtered.forEach(note => {
       const li = document.createElement('li');
       const btn = document.createElement('button');
