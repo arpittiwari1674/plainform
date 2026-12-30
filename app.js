@@ -2954,7 +2954,13 @@ ${clone.outerHTML}
       .filter(f => f.id !== id)
       .map(f => childMap.get(f.id) || f);
     store.persistence.openFolderIds.delete(id);
-    if (store.persistence.activeFolderId === id) store.persistence.activeFolderId = null;
+    if (store.persistence.activeFolderId === id) {
+      store.persistence.activeFolderId = null;
+      const fv = $('folder-view');
+      const sc = $('split-container');
+      if (fv) fv.hidden = true;
+      if (sc) sc.hidden = false;
+    }
     savePrefs();
     renderNoteList();
     if (store.ui.railTab === 'recent') renderRecentList();
@@ -3188,6 +3194,8 @@ ${clone.outerHTML}
     return rootClone;
   }
 
+  let folderSearchQuery = '';
+
   function closeFolderView() {
     store.persistence.activeFolderId = null;
     const fv = $('folder-view');
@@ -3197,9 +3205,21 @@ ${clone.outerHTML}
     renderNoteList();
   }
 
-  function openFolderView(folderId) {
+  async function openFolderView(folderId, { skipSave = false } = {}) {
     const folder = store.persistence.folders.find(f => f.id === folderId);
     if (!folder) { closeFolderView(); return; }
+
+    // Save any unsaved draft before leaving the editor (unless already inside folder view / refreshing)
+    const switchingFromEditor = !store.persistence.activeFolderId && store.persistence.dirty && hasNoteContent();
+    if (!skipSave && switchingFromEditor) {
+      const ok = await saveCurrentNote({ silent: true });
+      if (!ok) {
+        notify('Could not save your draft — staying in editor.', { variant: 'error' });
+        return;
+      }
+    }
+
+    if (store.persistence.activeFolderId !== folderId) folderSearchQuery = '';
     store.persistence.activeFolderId = folderId;
     const fv = $('folder-view');
     const sc = $('split-container');
@@ -3236,7 +3256,7 @@ ${clone.outerHTML}
       } else {
         const btn = document.createElement('button');
         btn.type = 'button'; btn.textContent = f.name;
-        btn.addEventListener('click', () => openFolderView(f.id));
+        btn.addEventListener('click', () => openFolderView(f.id, { skipSave: true }));
         crumb.append(btn);
       }
     });
@@ -3246,7 +3266,7 @@ ${clone.outerHTML}
       .sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
     const childFolders = store.persistence.folders
       .filter(f => (f.parentId || null) === folder.id)
-      .sort((a, b) => a.name.localeCompare(b.name));
+      .sort((a, b) => (a.name || '').localeCompare(b.name || ''));
     const curDepth = getFolderDepth(folder.id);
 
     // Header
@@ -3258,15 +3278,20 @@ ${clone.outerHTML}
     const tText = document.createElement('div');
     const h2 = document.createElement('h2');
     h2.textContent = folder.name;
-    h2.title = 'Double-click to rename folder';
-    h2.addEventListener('dblclick', () => beginInlineRename(h2, folder.name, async next => {
+    h2.title = 'Double-click or F2 to rename folder';
+    h2.tabIndex = 0;
+    const renameThisFolder = () => beginInlineRename(h2, folder.name, async next => {
       await renameFolderById(folder.id, next);
-      openFolderView(folder.id);
-    }));
+      openFolderView(folder.id, { skipSave: true });
+    });
+    h2.addEventListener('dblclick', renameThisFolder);
+    h2.addEventListener('keydown', e => {
+      if (e.key === 'F2') { e.preventDefault(); renameThisFolder(); }
+    });
     const meta = document.createElement('div');
     meta.className = 'fv-meta';
     const latest = directNotes[0]?.updatedAt;
-    meta.textContent = `${directNotes.length} file${directNotes.length === 1 ? '' : 's'}${childFolders.length ? ` · ${childFolders.length} subfolder${childFolders.length === 1 ? '' : 's'}` : ''}${latest ? ` · Last edited ${formatRelativeTime(latest)}` : ''}`;
+    meta.textContent = `${directNotes.length} note${directNotes.length === 1 ? '' : 's'}${childFolders.length ? ` · ${childFolders.length} subfolder${childFolders.length === 1 ? '' : 's'}` : ''}${latest ? ` · Last edited ${formatRelativeTime(latest)}` : ''}`;
     tText.append(h2, meta);
     tWrap.append(tText);
 
@@ -3276,7 +3301,7 @@ ${clone.outerHTML}
     newHere.type = 'button';
     newHere.className = 'btn btn-accent btn-sm';
     newHere.id = 'fv-new-note-btn';
-    newHere.textContent = '+ New note here';
+    newHere.textContent = 'New note in this folder';
     newHere.addEventListener('click', async () => {
       const targetId = folder.id;
       closeFolderView();
@@ -3289,10 +3314,7 @@ ${clone.outerHTML}
     moreBtn.setAttribute('aria-label', `Actions for ${folder.name}`);
     moreBtn.addEventListener('click', e => {
       e.stopPropagation();
-      openCtxMenu(moreBtn, buildFolderMenuItems(folder, () => beginInlineRename(h2, folder.name, async next => {
-        await renameFolderById(folder.id, next);
-        openFolderView(folder.id);
-      }), curDepth));
+      openCtxMenu(moreBtn, buildFolderMenuItems(folder, renameThisFolder, curDepth));
     });
     acts.append(newHere, moreBtn);
     head.append(tWrap, acts);
@@ -3310,61 +3332,161 @@ ${clone.outerHTML}
         top.append(st);
         const foot = document.createElement('div'); foot.className = 'fv-card-foot';
         const c = countNotesInFolderRecursive(sf.id);
-        foot.innerHTML = `<span>${c} file${c === 1 ? '' : 's'}</span><span>Level ${getFolderDepth(sf.id)}</span>`;
+        foot.innerHTML = `<span>${c} note${c === 1 ? '' : 's'}</span><span>Level ${getFolderDepth(sf.id)}</span>`;
         card.append(top, foot);
-        card.addEventListener('click', () => openFolderView(sf.id));
+        card.addEventListener('click', () => openFolderView(sf.id, { skipSave: true }));
         sg.append(card);
       });
       inner.append(sl, sg);
     }
 
-    // Files section
-    const fl = document.createElement('div'); fl.className = 'fv-sec-lbl'; fl.textContent = 'Files in this folder';
-    inner.append(fl);
-    if (!directNotes.length) {
-      const emp = document.createElement('div'); emp.className = 'fv-empty';
-      emp.innerHTML = `<p>No notes in “${escHtml(folder.name)}” yet.</p>`;
-      const btn = document.createElement('button');
-      btn.type = 'button'; btn.className = 'btn btn-accent btn-sm';
-      btn.textContent = '+ New note here';
-      btn.addEventListener('click', async () => {
-        const targetId = folder.id;
-        closeFolderView();
-        await startNewNote(targetId);
-      });
-      emp.append(btn);
-      inner.append(emp);
-    } else {
-      const fg = document.createElement('div'); fg.className = 'fv-grid';
-      directNotes.forEach(note => {
-        const card = document.createElement('div'); card.className = 'fv-card';
-        const top = document.createElement('div'); top.className = 'fv-card-top';
-        top.innerHTML = SVG_FILE;
-        const nt = document.createElement('strong'); nt.textContent = note.title || 'Untitled document';
-        const mb = document.createElement('button');
-        mb.type = 'button'; mb.className = 'tree-more-btn'; mb.style.opacity = '1';
-        mb.innerHTML = SVG_MORE;
-        mb.setAttribute('aria-label', `Actions for ${nt.textContent}`);
-        mb.addEventListener('click', e => {
-          e.stopPropagation();
-          openCtxMenu(mb, buildNoteMenuItems(note, () => beginInlineRename(nt, note.title || 'Untitled document', next => renameNoteById(note.id, next))));
-        });
-        top.append(nt, mb);
-        const prev = document.createElement('div'); prev.className = 'fv-card-prev';
-        prev.textContent = extractPreviewSnippet(note.source);
-        const foot = document.createElement('div'); foot.className = 'fv-card-foot';
-        foot.innerHTML = `<span>${CONFIG.themeLabels[note.documentTheme] || 'Classic'} · ${note.pageSize || 'A4'}</span><span>${formatRelativeTime(note.updatedAt)}</span>`;
-        card.append(top, prev, foot);
-        card.addEventListener('click', () => { closeFolderView(); openSavedNote(note.id); });
-        card.addEventListener('contextmenu', e => {
-          e.preventDefault();
-          openCtxMenu(card, buildNoteMenuItems(note, () => beginInlineRename(nt, note.title || 'Untitled document', next => renameNoteById(note.id, next))), e);
-        });
-        fg.append(card);
-      });
-      inner.append(fg);
-    }
+    // Search inside folder page
+    const searchWrap = document.createElement('div');
+    searchWrap.className = 'fv-search-wrap';
+    const searchInput = document.createElement('input');
+    searchInput.type = 'search';
+    searchInput.className = 'fv-search';
+    searchInput.id = 'fv-search-input';
+    searchInput.placeholder = `Search notes in ${folder.name}…`;
+    searchInput.setAttribute('aria-label', `Search notes in ${folder.name}`);
+    searchInput.value = folderSearchQuery;
+    searchWrap.append(searchInput);
+    inner.append(searchWrap);
 
+    const listHost = document.createElement('div');
+    listHost.id = 'fv-notes-host';
+    inner.append(listHost);
+
+    const renderFolderNotes = () => {
+      listHost.innerHTML = '';
+      const q = folderSearchQuery.trim().toLowerCase();
+      const filtered = q
+        ? directNotes.filter(n => (n.title || '').toLowerCase().includes(q) || (n.source || '').toLowerCase().includes(q))
+        : directNotes;
+
+      if (!filtered.length) {
+        const emp = document.createElement('div');
+        emp.className = 'fv-empty';
+        const p = document.createElement('p');
+        p.textContent = q ? `No notes match “${folderSearchQuery.trim()}”.` : `No notes in “${folder.name}” yet. Create your first note to get started.`;
+        emp.append(p);
+        if (!q) {
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = 'btn btn-accent btn-sm';
+          btn.textContent = 'New note in this folder';
+          btn.addEventListener('click', async () => {
+            const targetId = folder.id;
+            closeFolderView();
+            await startNewNote(targetId);
+          });
+          emp.append(btn);
+        }
+        listHost.append(emp);
+        return;
+      }
+
+      const list = document.createElement('div');
+      list.className = 'fv-list';
+      filtered.forEach(note => {
+        const row = document.createElement('div');
+        row.className = 'fv-row';
+        row.dataset.fvNoteId = note.id;
+
+        const main = document.createElement('div');
+        main.className = 'fv-row-main';
+        const titleLine = document.createElement('div');
+        titleLine.className = 'fv-row-title-line';
+        titleLine.innerHTML = SVG_FILE;
+        const nt = document.createElement('strong');
+        nt.textContent = note.title || 'Untitled';
+        nt.title = 'Double-click to rename';
+        const startNoteRename = () => beginInlineRename(nt, note.title || 'Untitled', async next => {
+          await renameNoteById(note.id, next);
+          if (store.persistence.activeFolderId === folder.id) openFolderView(folder.id, { skipSave: true });
+        });
+        nt.addEventListener('dblclick', e => {
+          e.preventDefault(); e.stopPropagation();
+          startNoteRename();
+        });
+        titleLine.append(nt);
+
+        const prev = document.createElement('div');
+        prev.className = 'fv-row-prev';
+        prev.textContent = extractPreviewSnippet(note.source) || 'Empty note';
+        main.append(titleLine, prev);
+
+        const right = document.createElement('div');
+        right.className = 'fv-row-right';
+        const time = document.createElement('span');
+        time.className = 'fv-row-time';
+        time.textContent = formatRelativeTime(note.updatedAt);
+
+        const rowActs = document.createElement('div');
+        rowActs.className = 'fv-row-acts';
+
+        const renBtn = document.createElement('button');
+        renBtn.type = 'button'; renBtn.className = 'btn btn-xs btn-ghost'; renBtn.textContent = 'Rename';
+        renBtn.addEventListener('click', e => { e.stopPropagation(); startNoteRename(); });
+
+        const dupBtn = document.createElement('button');
+        dupBtn.type = 'button'; dupBtn.className = 'btn btn-xs btn-ghost'; dupBtn.textContent = 'Duplicate';
+        dupBtn.addEventListener('click', async e => {
+          e.stopPropagation();
+          await duplicateNote(note);
+          closeFolderView();
+        });
+
+        const movBtn = document.createElement('button');
+        movBtn.type = 'button'; movBtn.className = 'btn btn-xs btn-ghost'; movBtn.textContent = 'Move';
+        movBtn.addEventListener('click', e => {
+          e.stopPropagation();
+          openCtxMenu(movBtn, [
+            { head: 'Move note to' },
+            { label: 'Unfiled (Files)', disabled: !note.folderId, onClick: async () => {
+              await moveNoteToFolder(note.id, null);
+              if (store.persistence.activeFolderId === folder.id) openFolderView(folder.id, { skipSave: true });
+            }},
+            ...store.persistence.folders
+              .filter(f => f.id !== note.folderId)
+              .sort((a, b) => getFolderPath(a.id).localeCompare(getFolderPath(b.id)))
+              .map(f => ({
+                label: getFolderPath(f.id),
+                onClick: async () => {
+                  await moveNoteToFolder(note.id, f.id);
+                  if (store.persistence.activeFolderId === folder.id) openFolderView(folder.id, { skipSave: true });
+                }
+              }))
+          ]);
+        });
+
+        const delBtn = document.createElement('button');
+        delBtn.type = 'button'; delBtn.className = 'btn btn-xs btn-ghost btn-danger'; delBtn.textContent = 'Delete';
+        delBtn.addEventListener('click', async e => {
+          e.stopPropagation();
+          await deleteSavedNote(note.id);
+          if (store.persistence.activeFolderId === folder.id) openFolderView(folder.id, { skipSave: true });
+        });
+
+        rowActs.append(renBtn, dupBtn, movBtn, delBtn);
+        right.append(time, rowActs);
+        row.append(main, right);
+        row.addEventListener('click', e => {
+          if (nt.dataset.renaming === '1' || e.detail >= 2) return;
+          closeFolderView();
+          openSavedNote(note.id);
+        });
+        list.append(row);
+      });
+      listHost.append(list);
+    };
+
+    searchInput.addEventListener('input', e => {
+      folderSearchQuery = e.target.value;
+      renderFolderNotes();
+    });
+
+    renderFolderNotes();
     fv.replaceChildren(inner);
     renderNoteList();
     if (window.innerWidth <= 1024) setRailOpen(false);
@@ -3621,8 +3743,9 @@ ${clone.outerHTML}
 
         const childFolders = store.persistence.folders.filter(f => (f.parentId || null) === folder.id);
         const isOpen = q ? true : store.persistence.openFolderIds.has(folder.id);
+        const isActiveFolder = store.persistence.activeFolderId === folder.id;
         const row = document.createElement('div');
-        row.className = 'tree-row tree-folder';
+        row.className = `tree-row tree-folder${isActiveFolder ? ' active' : ''}`;
         row.style.setProperty('--depth', String(depth));
         row.draggable = true;
         row.dataset.folderId = folder.id;
@@ -3661,7 +3784,7 @@ ${clone.outerHTML}
           clearTimeout(fClickTimer);
           fClickTimer = setTimeout(() => {
             if (fname.dataset.renaming === '1') return;
-            toggleFolderOpen(folder.id);
+            openFolderView(folder.id);
           }, 220);
         });
         fBtn.addEventListener('dblclick', e => {
@@ -3928,6 +4051,7 @@ ${clone.outerHTML}
       }
     }
 
+    if (store.persistence.activeFolderId) closeFolderView();
     store.persistence.currentNoteId = note.id;
     store.editor.title = note.title || '';
     store.editor.titleLocked = typeof note.titleLocked === 'boolean' ? note.titleLocked : true;
@@ -4496,7 +4620,7 @@ ${clone.outerHTML}
       savePrefs();
     }
     store.editor.pendingFolderId = null;
-    store.persistence.activeFolderId = null;
+    if (store.persistence.activeFolderId) closeFolderView();
     if (store.ui.railTab === 'bin') setRailTab('notes');
 
     const title = nextUntitledName();
@@ -4530,6 +4654,7 @@ ${clone.outerHTML}
     }
 
     store.persistence.notes = [note, ...store.persistence.notes];
+    if (store.persistence.activeFolderId) closeFolderView();
     store.persistence.currentNoteId = note.id;
     store.editor.title = title;
     store.editor.titleLocked = false;
@@ -4707,6 +4832,7 @@ ${clone.outerHTML}
     phaseTimers.forEach(clearTimeout);
     phaseTimers = [];
     const hadUnsaved = store.persistence.dirty && hasNoteContent();
+    if (store.persistence.activeFolderId) closeFolderView();
     dom.app.hidden = false;
     dom.cover.classList.add('is-leaving');
     // Sidebar is closed by default on EVERY entry, desktop and phone
